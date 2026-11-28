@@ -47,6 +47,7 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("at least 180 words", prompt)
         self.assertIn("NO maximum word-count rejection", prompt)
         self.assertIn("indirect/reported speech", prompt)
+        self.assertIn("Do not make every sentence a speech report", prompt)
         self.assertIn("ONE narrator", prompt)
         self.assertIn("180–215 words", prompt)
 
