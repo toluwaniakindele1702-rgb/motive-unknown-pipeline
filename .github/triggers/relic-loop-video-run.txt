@@ -21,3 +21,6 @@ Preview run requested 2026-11-28: verify one continuous narrator voice, indirect
 
 
 Preview rerun requested 2026-11-28: fix sentence-count storyboard failure using clause/word-balanced fallback; test narrator-only reported speech and single continuous voice. Artifact only, no public upload.
+
+
+Preview rerun requested 2026-11-28: correct escaped-newline regression in tests; rerun offline checks and full narrator-only preview with robust storyboard fallback. Artifact only, no public upload.
