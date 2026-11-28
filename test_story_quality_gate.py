@@ -22,7 +22,8 @@ class StoryQualityGateTests(unittest.TestCase):
         self.assertIn("ONE narrator", STORY_REVIEW_PROMPT)
         self.assertIn("indirect/reported speech", STORY_REVIEW_PROMPT)
         self.assertIn("Do not ask for direct quoted dialogue", STORY_REVIEW_PROMPT)
-\n    def test_two_candidates_select_the_higher_scoring_story(self):
+
+    def test_two_candidates_select_the_higher_scoring_story(self):
         class FakeCompletions:
             def __init__(self):
                 self.scores = [6.5, 9.0]
