@@ -36,3 +36,5 @@ Clean validation run requested 2026-11-28 after regression-test syntax correctio
 Preview run requested 2026-11-28: run latest main after removing literal backslash-n syntax error in test_story_quality_gate.py; verify offline tests and produce preview artifact only, no public upload.
 
 Preview rerun requested 2026-11-28: corrected Creative AI test assertion for minimum-only length prompt; verify all offline checks and produce preview artifact only, no YouTube publish.
+
+Preview rerun requested 2026-11-28: retry Groq drafts that violate reported-speech-only narration, with explicit correction feedback; verify regression test and render preview MP4 only, no public upload.
