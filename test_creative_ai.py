@@ -45,7 +45,7 @@ class CreativeAITests(unittest.TestCase):
     def test_prompt_specifies_minimum_and_no_maximum(self):
         prompt = build_user_prompt(CreativeBrief())
         self.assertIn("at least 180 words", prompt)
-        self.assertIn("NO maximum word count", prompt)
+        self.assertIn("NO maximum word-count rejection", prompt)
         self.assertIn("indirect/reported speech", prompt)
         self.assertIn("ONE narrator", prompt)
         self.assertIn("180–215 words", prompt)
