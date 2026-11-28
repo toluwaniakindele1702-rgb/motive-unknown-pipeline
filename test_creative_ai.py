@@ -48,6 +48,7 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("NO maximum word count", prompt)
         self.assertIn("indirect/reported speech", prompt)
         self.assertIn("ONE narrator", prompt)
+        self.assertIn("180–215 words", prompt)
 
     def test_rejects_direct_quoted_dialogue(self):
         narration = " ".join(["word"] * 180) + ' Peter said, "I am leaving."'
