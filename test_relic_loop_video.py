@@ -24,7 +24,8 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertGreaterEqual(len(beats), 5)
         self.assertEqual(" ".join(beats), narration)
         self.assertTrue(all(beat.strip() for beat in beats))
-\n    def test_moderation_retry_keeps_character_beat_and_setting(self):
+
+    def test_moderation_retry_keeps_character_beat_and_setting(self):
         prompt = ("CANONICAL CHARACTER LOCK: Milo in a red hoodie\n"
                   "EXACT NARRATION MOMENT: Milo drops his lunchbox\n"
                   "SETTING: a school hallway")
