@@ -1,7 +1,7 @@
 import json
 import unittest
 from types import SimpleNamespace
-from story_quality_gate import coach_feedback, _parse, DIMENSIONS, run_story_gate
+from story_quality_gate import coach_feedback, _parse, DIMENSIONS, run_story_gate, STORY_REVIEW_PROMPT
 
 class StoryQualityGateTests(unittest.TestCase):
     def test_schema_and_dimensions(self):
@@ -17,7 +17,12 @@ class StoryQualityGateTests(unittest.TestCase):
         self.assertIn("mid_story_rehook", DIMENSIONS)
         self.assertIn("voiceover_naturalness", DIMENSIONS)
 
-    def test_two_candidates_select_the_higher_scoring_story(self):
+
+    def test_review_prompt_enforces_single_narrator_and_reported_speech(self):
+        self.assertIn("ONE narrator", STORY_REVIEW_PROMPT)
+        self.assertIn("indirect/reported speech", STORY_REVIEW_PROMPT)
+        self.assertIn("Do not ask for direct quoted dialogue", STORY_REVIEW_PROMPT)
+\n    def test_two_candidates_select_the_higher_scoring_story(self):
         class FakeCompletions:
             def __init__(self):
                 self.scores = [6.5, 9.0]
