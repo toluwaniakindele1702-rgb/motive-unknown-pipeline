@@ -46,6 +46,18 @@ class CreativeAITests(unittest.TestCase):
         prompt = build_user_prompt(CreativeBrief())
         self.assertIn("at least 180 words", prompt)
         self.assertIn("NO maximum word count", prompt)
+        self.assertIn("indirect/reported speech", prompt)
+        self.assertIn("ONE narrator", prompt)
+
+    def test_rejects_direct_quoted_dialogue(self):
+        narration = " ".join(["word"] * 180) + ' Peter said, "I am leaving."'
+        with self.assertRaisesRegex(ValueError, "indirect/reported speech"):
+            validate_story({"title": "Quoted dialogue", "narration": narration})
+
+    def test_accepts_indirect_reported_dialogue(self):
+        narration = " ".join(["word"] * 180) + " Peter told his wife he was leaving."
+        story = validate_story({"title": "Reported speech", "narration": narration})
+        self.assertTrue(story["narration"].endswith("Peter told his wife he was leaving."))
 
     def test_rejects_invalid_length(self):
         with self.assertRaises(ValueError):
