@@ -47,6 +47,17 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertEqual(generate.call_count, 1)
         self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 0))
 
+    def test_direct_dialogue_story_is_retried_with_reported_speech_feedback(self):
+        valid = {"title": "A Story", "narration": " ".join(["word"] * 190) + " Peter told his wife he could not go.",
+                 "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
+        with patch("relic_loop_video.generate_story",
+                   side_effect=[ValueError("Story must use indirect/reported speech; do not write quoted dialogue"), valid]) as generate:
+            result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
+        self.assertEqual(result["title"], valid["title"])
+        self.assertEqual(generate.call_count, 2)
+        retry_feedback = generate.call_args_list[1].args[3]
+        self.assertTrue(any("CRITICAL FORMAT RETRY" in note for note in retry_feedback.story_notes))
+
     def test_underlength_story_is_retried(self):
         valid = {"title": "A Story", "narration": " ".join(["word"] * 190),
                  "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
