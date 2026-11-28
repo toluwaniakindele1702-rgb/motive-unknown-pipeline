@@ -29,3 +29,6 @@ Preview rerun requested 2026-11-28: latest test-file syntax correction and singl
 
 
 Preview rerun requested 2026-11-28: final whitespace-regex correction in storyboard clause fallback; validate all latest changes. Artifact only, no public upload.
+
+
+Clean validation run requested 2026-11-28 after regression-test syntax corrections and final storyboard fallback regex fix. Verify offline suite and produce preview artifact only; public publishing remains disabled.
