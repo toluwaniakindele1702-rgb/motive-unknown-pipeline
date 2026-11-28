@@ -13,3 +13,6 @@ Preview rerun requested 2026-11-27: enforce a minimum of 180 narration words onl
 Fix Groq completion truncation: adaptive 8192/16384/32768-token retries; run Creative AI regression tests.
 
 Preview run requested after TTS audio validation and fallback caption timing fix.
+
+
+Preview run requested 2026-11-28: test one continuous narrator voice and indirect/reported dialogue; validate creative prompt, story-quality coaching, and TTS fallback; artifact only, no public upload.
