@@ -311,10 +311,26 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             story["hook_style"] = hook_style
             return story
         except ValueError as exc:
-            if "words; minimum is" not in str(exc):
+            message = str(exc)
+            too_short = "words; minimum is" in message
+            direct_speech = ("indirect/reported speech" in message
+                             or "quoted dialogue" in message)
+            if not (too_short or direct_speech):
                 raise
             last_error = exc
-            print(f"[CREATIVE AI] Draft below {target_words[0]} words; requesting a fresh draft ({attempt + 1}/3)")
+            if direct_speech:
+                # The validator is authoritative: if the model slips back into
+                # actor-style quoted lines, send explicit corrective feedback on
+                # the next generation instead of aborting the whole production.
+                retry_feedback = QualityFeedback.from_mapping(feedback)
+                retry_feedback.story_notes = (
+                    retry_feedback.story_notes
+                    + ["CRITICAL FORMAT RETRY: the previous draft contained direct quoted dialogue. Rewrite every exchange as indirect/reported speech in one continuous narrator voice. Do not use any quotation marks in the narration."]
+                )[:8]
+                feedback = retry_feedback
+                print(f"[CREATIVE AI] Draft used direct speech; requesting a reported-speech rewrite ({attempt + 1}/3)")
+            else:
+                print(f"[CREATIVE AI] Draft below {target_words[0]} words; requesting a fresh draft ({attempt + 1}/3)")
     raise ValueError(f"Creative AI could not produce a story of at least 180 words after three attempts: {last_error}")
 
 
