@@ -42,7 +42,7 @@ def split_story_into_scenes(narration: str, count: int = 10) -> list[str]:
         # First try natural clause boundaries; if there still are not five beats,
         # split by balanced word ranges so story generation never fails solely
         # because its punctuation produced too few sentence boundaries.
-        clauses = [x.strip() for x in re.split(r"(?<=[,;:—])\\s+", narration.strip()) if x.strip()]
+        clauses = [x.strip() for x in re.split(r"(?<=[,;:—])\s+", narration.strip()) if x.strip()]
         if len(clauses) >= 5:
             sentences = clauses
         else:
