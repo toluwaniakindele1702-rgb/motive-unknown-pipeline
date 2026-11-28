@@ -26,3 +26,6 @@ Preview rerun requested 2026-11-28: fix sentence-count storyboard failure using 
 Preview rerun requested 2026-11-28: correct escaped-newline regression in tests; rerun offline checks and full narrator-only preview with robust storyboard fallback. Artifact only, no public upload.
 
 Preview rerun requested 2026-11-28: latest test-file syntax correction and single-narrator reported-speech changes; validate offline checks, produce MP4 artifact only, no public upload.
+
+
+Preview rerun requested 2026-11-28: final whitespace-regex correction in storyboard clause fallback; validate all latest changes. Artifact only, no public upload.
