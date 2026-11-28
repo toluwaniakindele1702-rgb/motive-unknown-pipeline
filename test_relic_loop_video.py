@@ -17,7 +17,14 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertEqual(len(beats), 7)
         self.assertEqual(" ".join(beats), narration)
         self.assertTrue(all(beat.endswith(".") for beat in beats))
-    def test_moderation_retry_keeps_character_beat_and_setting(self):
+
+    def test_short_sentence_count_falls_back_to_balanced_visual_beats(self):
+        narration = " ".join(f"word{i}" for i in range(180)) + "."
+        beats = split_story_into_scenes(narration, 10)
+        self.assertGreaterEqual(len(beats), 5)
+        self.assertEqual(" ".join(beats), narration)
+        self.assertTrue(all(beat.strip() for beat in beats))
+\n    def test_moderation_retry_keeps_character_beat_and_setting(self):
         prompt = ("CANONICAL CHARACTER LOCK: Milo in a red hoodie\n"
                   "EXACT NARRATION MOMENT: Milo drops his lunchbox\n"
                   "SETTING: a school hallway")
