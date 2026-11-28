@@ -18,3 +18,6 @@ Preview run requested after TTS audio validation and fallback caption timing fix
 Preview run requested 2026-11-28: test one continuous narrator voice and indirect/reported dialogue; validate creative prompt, story-quality coaching, and TTS fallback; artifact only, no public upload.
 
 Preview run requested 2026-11-28: verify one continuous narrator voice, indirect/reported dialogue only, 180-word minimum with 180-215 target guidance, render preview MP4 only; do not publish publicly.
+
+
+Preview rerun requested 2026-11-28: fix sentence-count storyboard failure using clause/word-balanced fallback; test narrator-only reported speech and single continuous voice. Artifact only, no public upload.
