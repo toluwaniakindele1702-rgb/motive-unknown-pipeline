@@ -38,7 +38,25 @@ def split_story_into_scenes(narration: str, count: int = 10) -> list[str]:
     """Split narration at sentence boundaries into balanced visual story beats."""
     sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", narration.strip()) if x.strip()]
     if len(sentences) < 5:
-        raise ValueError("Narration needs at least five complete sentences for visual storyboarding")
+        # Narration can be perfectly valid while using only a few long sentences.
+        # First try natural clause boundaries; if there still are not five beats,
+        # split by balanced word ranges so story generation never fails solely
+        # because its punctuation produced too few sentence boundaries.
+        clauses = [x.strip() for x in re.split(r"(?<=[,;:—])\\s+", narration.strip()) if x.strip()]
+        if len(clauses) >= 5:
+            sentences = clauses
+        else:
+            words = narration.split()
+            if len(words) < 5:
+                raise ValueError("Narration needs at least five words for visual storyboarding")
+            target_count = max(5, min(MAX_SCENES, count, len(words)))
+            beats = []
+            start = 0
+            for index in range(target_count):
+                end = round((index + 1) * len(words) / target_count)
+                beats.append(" ".join(words[start:end]))
+                start = end
+            return [beat for beat in beats if beat]
     target_count = max(5, min(MAX_SCENES, count, len(sentences)))
     groups: list[list[str]] = []
     current: list[str] = []
