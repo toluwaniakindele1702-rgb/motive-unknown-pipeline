@@ -106,6 +106,31 @@ class CreativeAITests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["max_completion_tokens"], 4096)
         self.assertEqual(calls[1].kwargs["max_completion_tokens"], 8192)
 
+    def test_generate_story_falls_back_to_gpt_oss_20b_after_repeated_truncation(self):
+        payload = dialogue_fixture("Fallback sketch")
+        truncated = SimpleNamespace(
+            choices=[SimpleNamespace(
+                finish_reason="length",
+                message=SimpleNamespace(content='{"title":'),
+            )]
+        )
+        complete = SimpleNamespace(
+            choices=[SimpleNamespace(
+                finish_reason="stop",
+                message=SimpleNamespace(content=json.dumps(payload)),
+            )]
+        )
+        client = Mock()
+        client.chat.completions.create.side_effect = [truncated, truncated, truncated, complete]
+        result = generate_story(client, "openai/gpt-oss-120b", CreativeBrief())
+        self.assertEqual(result["title"], "Fallback sketch")
+        calls = client.chat.completions.create.call_args_list
+        self.assertEqual(
+            [call.kwargs["model"] for call in calls],
+            ["openai/gpt-oss-120b"] * 3 + ["openai/gpt-oss-20b"],
+        )
+        self.assertEqual(calls[-1].kwargs["max_completion_tokens"], 4096)
+
     def test_generate_story_retries_groq_rate_limit(self):
         payload = dialogue_fixture("Rate-limit sketch")
         error = RuntimeError("429 rate_limit_exceeded; try again in 1ms")
