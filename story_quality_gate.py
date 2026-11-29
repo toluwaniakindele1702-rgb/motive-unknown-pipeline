@@ -55,7 +55,7 @@ def coach_feedback(review:dict)->dict:
 
 def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2,
                    candidate_count:int=2)->tuple[dict,list[dict],dict]:
-    """Generate and score multiple candidates, select the strongest, then coach/rewrite."""
+    """Generate, compare, coach and retain the strongest measured sketch."""
     history=[]
     candidates=[]
     count=max(1,min(3,int(candidate_count)))
@@ -75,29 +75,37 @@ def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2
                             "advisory_fallback":True})
             candidates.append((float("-inf"),candidate,None))
 
-    # Preserve generation order if every review failed; otherwise choose the
-    # candidate with the highest measured quality score.
+    # If every review is unavailable, preserve the first generated sketch and
+    # continue production. Review availability is never a production gate.
     scored=[item for item in candidates if item[2] is not None]
-    if scored:
-        _,story,review=max(scored,key=lambda item:item[0])
-    else:
-        _,story,review=candidates[0]
-        return story,history,feedback
+    if not scored:
+        return candidates[0][1],history,feedback
 
+    best_score,best_story,best_review=max(scored,key=lambda item:item[0])
+    coaching_review=best_review
     for attempt in range(max(0,int(max_rewrites))):
-        if review["verdict"]=="ready":
+        if coaching_review["verdict"]=="ready":
             break
-        feedback=coach_feedback(review)
-        story=generate(feedback)
+        feedback=coach_feedback(coaching_review)
+        candidate=generate(feedback)
         try:
-            review=review_story(client,model,story)
-            history.append({"rewrite_attempt":attempt+1,**review})
+            candidate_review=review_story(client,model,candidate)
+            history.append({"rewrite_attempt":attempt+1,**candidate_review})
+            score=candidate_review.get("overall_score")
+            if score is None:
+                values=[v for v in candidate_review.get("scores",{}).values() if v is not None]
+                score=sum(values)/len(values) if values else 0.0
+            # A rewrite may improve one dimension while damaging another. Never
+            # replace the strongest measured version with a weaker draft.
+            if float(score) > best_score:
+                best_score,best_story,best_review=float(score),candidate,candidate_review
+            coaching_review=candidate_review
         except Exception as exc:
             history.append({"rewrite_attempt":attempt+1,
                             "review_unavailable":type(exc).__name__+": "+str(exc)[:400],
                             "advisory_fallback":True})
             break
-    return story,history,feedback
+    return best_story,history,feedback
 
 def self_test():
     sample={"scores":{"opening_hook":5,"clarity":8,"escalation":6,"originality":6,"character_voice":8,"pacing":5,"payoff":6,"rewatchability":6},"issues":["Weak hook"],"rewrite_brief":"Start with the problem.","verdict":"revise"}
