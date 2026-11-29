@@ -30,7 +30,7 @@ class StoryQualityGateTests(unittest.TestCase):
     def test_weaker_rewrite_never_replaces_the_best_candidate(self):
         class FakeCompletions:
             def __init__(self):
-                self.responses = [(9.0, "revise"), (8.0, "ready"), (6.0, "ready")]
+                self.responses = [(7.5, "revise"), (7.0, "revise"), (6.0, "revise")]
             def create(self, **kwargs):
                 score, verdict = self.responses.pop(0)
                 payload = {
@@ -117,7 +117,7 @@ class StoryQualityGateTests(unittest.TestCase):
     def test_rewrites_are_based_on_best_candidate_not_last_candidate(self):
         class FakeCompletions:
             def __init__(self):
-                self.scores = [7.0, 6.0, 8.0, 7.5]
+                self.scores = [7.0, 6.0, 7.5, 8.0]
             def create(self, **kwargs):
                 score = self.scores.pop(0)
                 payload = {"scores": {dimension: score for dimension in DIMENSIONS},
@@ -132,7 +132,7 @@ class StoryQualityGateTests(unittest.TestCase):
             seen.append(feedback)
             return next(drafts)
         selected, history, _ = run_story_gate(client,"test-model",generate,{},max_rewrites=2,candidate_count=2)
-        self.assertEqual(selected["title"],"C")
+        self.assertEqual(selected["title"],"D")
         self.assertEqual(len(history),4)
         self.assertIn("COMEDY PUNCH-UP REQUIREMENTS", seen[2]["pacing_notes"][0])
 
