@@ -191,7 +191,7 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         })
     if len(dialogue) != len(dialogue_raw) or len(dialogue) < 10:
         raise ValueError("Every dialogue turn must have a valid speaker, spoken line, and visual direction")
-    speech = " ".join(item["line"] for item in dialogue)
+    speech = "\n".join(item["line"] for item in dialogue)
     low, high = brief.target_words
     count = word_count(speech)
     if count < low or (high > 0 and count > high):
