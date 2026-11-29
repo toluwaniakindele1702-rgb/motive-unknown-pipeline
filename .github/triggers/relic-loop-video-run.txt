@@ -51,3 +51,6 @@ Qwen fallback + male narrator validation requested 2026-11-29. Verify offline te
 Fixed a scene-splitting edge case that could reject valid stories with five or more long sentences; added regression coverage and corrected Creative AI retry-budget diagnostics.
 
 2026-11-29 NEW PRODUCTION RUN (not a rerun): use latest main commit 15bbc7596471d1d8413c789ec2ed58342ef8e539, including the corrected speaker_punch_in media self-test. Execute the full independent Relic Loop production workflow. Public YouTube publishing may proceed if production succeeds.
+
+
+2026-11-29 NEW PRODUCTION RUN after reliability hardening commit aa6338c25a72d731f3a3f26b7cc10c2b7099e965. Start a fresh independent full video production (not a rerun of #50). If production succeeds, public YouTube publishing is authorized.
