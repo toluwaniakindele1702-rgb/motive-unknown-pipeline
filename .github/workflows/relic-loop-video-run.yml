@@ -104,7 +104,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RAPHAEL_STORAGE_STATE_JSON: ${{ secrets.RAPHAEL_STORAGE_STATE_JSON }}
           MAGPIE_TTS_API: ${{ secrets.MAGPIE_TTS_API }}
-          MAGPIE_TTS_VOICE: ${{ vars.MAGPIE_TTS_VOICE || 'Magpie-Multilingual.EN-US.Aria' }}
+          MAGPIE_TTS_VOICE: ${{ vars.MAGPIE_TTS_VOICE || 'Magpie-Multilingual.EN-US.Jason' }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           QUALITY_AI_MODEL: ${{ vars.QUALITY_AI_MODEL || 'openai/gpt-oss-20b' }}
           CREATIVE_AI_MODEL: ${{ vars.CREATIVE_AI_MODEL || 'openai/gpt-oss-20b' }}
           RELIC_LOOP_USE_RAPHAEL: "1"
