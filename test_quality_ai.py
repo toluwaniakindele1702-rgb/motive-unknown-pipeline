@@ -20,6 +20,20 @@ class QualityAITests(unittest.TestCase):
         self.assertIn("story_coherence", result["evidence_coverage"]["assessed_dimensions"])
         self.assertIn("visual_clarity", result["evidence_coverage"]["assessed_dimensions"])
 
+    def test_dialogue_specific_dimensions_are_available(self):
+        result = review_submission({
+            "dialogue": [
+                {"speaker": "Milo", "line": "The first line is already the joke."}
+                for _ in range(16)
+            ],
+            "characters": [{"name": "Milo"}, {"name": "Nora"}],
+            "duration_seconds": 60,
+        })
+        self.assertIn("laugh_density", result["dimensions"])
+        self.assertIn("dialogue_naturalness", result["dimensions"])
+        self.assertIn("character_distinction", result["dimensions"])
+        self.assertIn("two_sided_wit", result["dimensions"])
+
     def test_missing_visual_audio_evidence_is_not_guessed(self):
         result = review_submission({"narration": "A short supplied transcript."})
         self.assertEqual(result["dimensions"]["visual_clarity"]["status"], "not_assessed")
