@@ -267,7 +267,7 @@ def generate_story(
 
     raise RuntimeError(
         "Creative AI could not obtain a complete story after increasing Groq's "
-        f"completion budget to 32768 tokens: {last_error}"
+        f"completion budget to 12288 tokens: {last_error}"
     )
 
 
