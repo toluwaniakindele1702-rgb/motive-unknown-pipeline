@@ -1,11 +1,17 @@
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings
+from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions
 
 class RelicLoopVideoTests(unittest.TestCase):
+    def test_qwen_text_chunks_respect_api_limit_and_preserve_all_words(self):
+        text = " ".join([f"sentence{i}." for i in range(150)])
+        chunks = _qwen_text_chunks(text, max_chars=100)
+        self.assertTrue(all(len(chunk) <= 100 for chunk in chunks))
+        self.assertEqual(" ".join(chunks), text)
+
     def test_scene_split_preserves_all_words_and_order(self):
         narration = " ".join(f"Sentence number {i} ends here." for i in range(1, 21))
         beats = split_story_into_scenes(narration, 10)
