@@ -423,41 +423,29 @@ def _assemble(images: list[Path], beats: list[str], narration_audio: Path,
 
 def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedback,
                          recent_story_summaries: list[str] | None = None) -> dict:
-    """Retry out-of-range drafts with progressively tighter word-count instructions."""
+    """Generate a structured, high-density dialogue sketch with bounded format retries."""
     last_error = None
-    hook_style = HOOK_STYLES[(int(time.strftime("%j")) + len(topic or "")) % len(HOOK_STYLES)]
-    # Story length is a minimum only. Never reject a coherent draft for being long.
-    target_words = (85, 0)
+    hook_families = ("immediate absurdity", "disaster already in progress", "impossible request",
+                     "outrageous confession", "ridiculous accusation", "confidently wrong complaint")
+    hook_style = hook_families[(int(time.strftime("%j")) + len(topic or "")) % len(hook_families)]
+    target_words = (180, 215)
+    retry_feedback = QualityFeedback.from_mapping(feedback)
     for attempt in range(3):
-        brief = CreativeBrief(topic=topic, hook_style=hook_style,
-                              duration_seconds=(30, 40), target_words=target_words)
+        brief = CreativeBrief(topic=topic, hook_style=hook_style, duration_seconds=(50, 90), target_words=target_words)
         try:
-            story = generate_story(client, model, brief, feedback, recent_story_summaries or [])
+            story = generate_story(client, model, brief, retry_feedback, recent_story_summaries or [])
             story["hook_style"] = hook_style
             return story
         except ValueError as exc:
             message = str(exc)
+            format_error = any(term in message.lower() for term in ("dialogue sketch", "dialogue turn", "consistent characters", "visual descriptions", "visual direction", "at least two characters", "spoken words; required range"))
             too_short = "words; minimum is" in message
-            direct_speech = ("indirect/reported speech" in message
-                             or "quoted dialogue" in message)
-            if not (too_short or direct_speech):
+            if not (format_error or too_short):
                 raise
             last_error = exc
-            if direct_speech:
-                # The validator is authoritative: if the model slips back into
-                # actor-style quoted lines, send explicit corrective feedback on
-                # the next generation instead of aborting the whole production.
-                retry_feedback = QualityFeedback.from_mapping(feedback)
-                retry_feedback.story_notes = (
-                    retry_feedback.story_notes
-                    + ["CRITICAL FORMAT RETRY: the previous draft contained direct quoted dialogue. Rewrite every exchange as indirect/reported speech in one continuous narrator voice. Do not use any quotation marks in the narration."]
-                )[:8]
-                feedback = retry_feedback
-                print(f"[CREATIVE AI] Draft used direct speech; requesting a reported-speech rewrite ({attempt + 1}/3)")
-            else:
-                print(f"[CREATIVE AI] Draft below {target_words[0]} words; requesting a fresh draft ({attempt + 1}/3)")
-    raise ValueError(f"Creative AI could not produce a story of at least 85 words after three attempts: {last_error}")
-
+            retry_feedback.story_notes = (retry_feedback.story_notes + [f"FORMAT REPAIR {attempt + 1}: previous draft failed validation ({message}). Return the exact structured dialogue schema with 2–3 described characters, 10–28 valid speaker turns, 180–215 spoken words, and visual_action plus shot for every line. Do not revert to narrated prose."])[-8:]
+            print(f"[CREATIVE AI] Dialogue format/length invalid; requesting a corrected sketch ({attempt + 1}/3): {message}")
+    raise ValueError(f"Creative AI could not produce a valid 180–215-word dialogue comedy sketch after three attempts: {last_error}")
 
 def produce_video(topic: str = "", previous_feedback: dict | None = None,
                   recent_story_summaries: list[str] | None = None) -> dict:
