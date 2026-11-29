@@ -25,6 +25,33 @@ class StoryQualityGateTests(unittest.TestCase):
         self.assertNotIn("ONE narrator", STORY_REVIEW_PROMPT)
         self.assertNotIn("indirect/reported speech", STORY_REVIEW_PROMPT)
 
+    def test_weaker_rewrite_never_replaces_the_best_candidate(self):
+        class FakeCompletions:
+            def __init__(self):
+                self.responses = [(9.0, "revise"), (8.0, "ready"), (6.0, "ready")]
+            def create(self, **kwargs):
+                score, verdict = self.responses.pop(0)
+                payload = {
+                    "scores": {dimension: score for dimension in DIMENSIONS},
+                    "overall_score": score, "issues": ["Needs one more polish pass"],
+                    "rewrite_brief": "Sharpen the final callback", "verdict": verdict,
+                }
+                return SimpleNamespace(choices=[SimpleNamespace(
+                    message=SimpleNamespace(content=json.dumps(payload))
+                )])
+        client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+        drafts = iter([
+            {"title": "Best original"},
+            {"title": "Second candidate"},
+            {"title": "Weaker rewrite"},
+        ])
+        selected, history, _ = run_story_gate(
+            client, "test-model", lambda feedback: next(drafts), {},
+            max_rewrites=1, candidate_count=2,
+        )
+        self.assertEqual(selected["title"], "Best original")
+        self.assertEqual(len(history), 3)
+
     def test_two_candidates_select_the_higher_scoring_sketch(self):
         class FakeCompletions:
             def __init__(self):
