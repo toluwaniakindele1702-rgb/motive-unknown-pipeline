@@ -27,7 +27,7 @@ class CreativeAIImageTests(unittest.TestCase):
     def setUp(self):
         self.brief = ImageGenerationBrief(
             scene_number=2,
-            narration_beat="Milo carefully balances the red lunchbox on one finger.",
+            narration_beat="CURRENT SPEAKER: Milo. LISTENER: Nora. FOCUS CHARACTER: Milo. SPOKEN LINE: The lunchbox is evidence. SHOT INTENT: speaker_closeup. Milo carefully balances the red lunchbox on one finger.",
             protagonist_identity="Milo, pale round-headed stickman in the same dark hoodie",
             setting="same illustrated kitchen",
             previous_scene_state="red lunchbox was on the counter; kitchen window remains on the left",
@@ -36,11 +36,13 @@ class CreativeAIImageTests(unittest.TestCase):
 
     def test_prompt_locks_identity_and_exact_beat(self):
         prompt = build_image_prompt(self.brief)
-        self.assertIn("CANONICAL CHARACTER LOCK", prompt)
+        self.assertIn("CANONICAL CAST LOCK", prompt)
+        self.assertIn("current speaker must be the unmistakable focal character", prompt)
         self.assertIn("WARDROBE LOCK (MANDATORY)", prompt)
         self.assertIn(self.brief.narration_beat, prompt)
         self.assertIn("CONTINUITY STATE", prompt)
         self.assertIn("ZERO TEXT", prompt)
+        self.assertIn("CURRENT SPEAKER: Milo", prompt)
 
     def test_rejects_corrupt_and_tiny_images(self):
         self.assertFalse(inspect_image(b"not an image").valid)
