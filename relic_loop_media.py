@@ -34,7 +34,7 @@ def _motion_expression(index: int, frames: int, shot_type: str = "speaker_closeu
     """Choose camera motion that supports the dialogue coverage shot."""
     t = f"on/{max(1, frames - 1)}"
     if shot_type == "speaker_closeup":
-        return ("speaker_push_in", f"1.07+0.09*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
+        return ("speaker_punch_in", f"1.03+0.17*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
     if shot_type == "reaction_closeup":
         return ("reaction_push_in", f"1.05+0.08*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
     if shot_type == "over_shoulder":
