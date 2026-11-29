@@ -91,8 +91,8 @@ class CreativeAITests(unittest.TestCase):
         result = generate_story(client, "test-model", CreativeBrief())
         self.assertEqual(result["title"], "A complete story")
         calls = client.chat.completions.create.call_args_list
-        self.assertEqual(calls[0].kwargs["max_completion_tokens"], 8192)
-        self.assertEqual(calls[1].kwargs["max_completion_tokens"], 16384)
+        self.assertEqual(calls[0].kwargs["max_completion_tokens"], 4096)
+        self.assertEqual(calls[1].kwargs["max_completion_tokens"], 8192)
 
     def test_generate_story_does_not_retry_unrelated_groq_errors(self):
         client = Mock()
