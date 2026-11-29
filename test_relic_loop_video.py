@@ -107,7 +107,7 @@ class RelicLoopVideoTests(unittest.TestCase):
 
     def test_invalid_dialogue_schema_is_retried_with_specific_format_feedback(self):
         valid = _dialogue_fixture()
-        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue sketch must contain 10–28 structured dialogue turns"), valid]) as generate:
+        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue sketch must contain 14–24 structured dialogue turns"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 2)
