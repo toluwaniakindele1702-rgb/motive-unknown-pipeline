@@ -141,7 +141,8 @@ jobs:
           set -euo pipefail
           python -m py_compile chispa_pifia_v2.py chispa_pifia_contact_sheet.py \
             cloudflare_relic_loop_images.py cloudflare_relic_loop_images_peanut.py \
-            assemble_relic_loop_short.py edge_tts.py youtube_upload.py
+            relic_loop_camera.py assemble_relic_loop_short.py edge_tts.py youtube_upload.py
+          python -m unittest -v test_relic_loop_camera.py
           python chispa_pifia_v2.py --self-test
 
       - name: Write story and deterministic storyboard
