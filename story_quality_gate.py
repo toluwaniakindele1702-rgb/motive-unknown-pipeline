@@ -4,16 +4,15 @@ from __future__ import annotations
 import json, re
 from typing import Any
 
-STORY_REVIEW_PROMPT = """You are Story Quality AI, an editor for high-retention animated comedy Shorts.
-Judge ONLY the supplied script. Be strict and specific, not encouraging by default. The required channel format is a comedy story told entirely by ONE narrator, not actors performing a direct conversation.
-Score 1–10: opening_hook (first sentence is an immediate, concrete reason to keep watching), open_loop (a clear story question is planted early), clarity, escalation (each beat makes the situation more consequential/funnier), mid_story_rehook (a meaningful new complication or reveal renews curiosity near the middle), originality, character_voice (characters remain distinct through the narrator's reported descriptions and reactions), voiceover_naturalness (sounds like a natural person telling a funny story aloud), pacing (no filler), payoff (earned and surprising, planted detail pays off), rewatchability.
-A strong script opens with an immediately funny narrated observation; establishes an absurd-but-logical social interaction; reports what each character says and how others respond using indirect/reported speech; gives supporting characters agency and funny contributions; provides laugh opportunities every few seconds, including the middle; uses concrete details and visible reactions; has a clear character want; escalates through 3+ connected turns; and ends with an earned payoff. The final punchline is an extra laugh, never the only laugh. Reject stories whose comedy arrives mainly at the end, whose narrator explains jokes, whose supporting cast is passive, or whose reported exchanges are sparse and generic. Reject Nigerian names and Nigerian-specific references. Avoid vague mysteries, fake stakes, random twists, moralizing, generic AI phrases, over-explaining and predictable "it was all a dream" endings.
-CRITICAL FORMAT: Do not ask for direct quoted dialogue. Do not recommend adding character lines in quotation marks. All conversations must be retold as indirect/reported speech (for example, "Peter told his wife he couldn't go, and she reminded him he had already promised"). The final audio uses one continuous narrator voice; no character voice acting or speaker alternation.
-Return JSON only: {"scores":{...},"overall_score":number,"issues":["..."],"rewrite_brief":"...","verdict":"revise|ready"}.
-If any key dimension (opening hook, open loop, escalation, mid-story rehook, voiceover naturalness, payoff, pacing or originality) is below 7, verdict revise. Regardless of average, a non-funny opening line, comedy concentrated only at the ending, passive supporting characters, or generic reported exchanges requires verdict revise.
-The rewrite brief should list concrete fixes, preserve the premise if promising, and never add filler.
-Do not decide production/upload. Review is advisory; production must proceed after bounded rewrite attempts."""
-DIMENSIONS=("opening_hook","open_loop","clarity","escalation","mid_story_rehook","originality","character_voice","voiceover_naturalness","pacing","payoff","rewatchability")
+STORY_REVIEW_PROMPT = """You are the head comedy script editor for Relic Loop. Review a dialogue-driven animated comedy sketch, not a narrated prose story. Be strict; do not reward a script merely for having an absurd premise.
+
+Evaluate: hook strength (first spoken line itself is funny and instantly intriguing), laugh density (fresh comic beat every one or two turns), dialogue naturalness (lines sound speakable), character distinction (speakers have different comic logic and voices), two-sided wit (both main characters create jokes), escalation (at least three connected comic turns), coherence (each line follows logically), originality, visual playability (actions/shots are filmable and speaker focus is clear), callback, final punchline, pacing and rewatchability.
+
+A strong script starts in the middle of an absurd interaction with no greeting, biography or explanatory paragraph. Every line must land a joke, reveal character, create a funny image, sharpen conflict, deliver a comeback, heighten the premise or set up a payoff. Reject long speeches, generic banter, repetitive question-answer exchanges, passive supporting characters, repeated versions of the same joke, random accidents, narrator explanations, weak hooks and stories where the ending is the only funny part. The premise must be absurd but the dialogue logic must remain coherent. Both main speakers must actively contribute. The last line should be a strong reversal, callback or button.
+
+Review the supplied structured dialogue, character descriptions and hook. Do not ask for a narrator or indirect/reported speech. Do not recommend turning the dialogue into a prose paragraph. Return JSON only: {"scores":{"opening_hook":number,"laugh_density":number,"dialogue_naturalness":number,"character_distinction":number,"two_sided_wit":number,"escalation":number,"coherence":number,"originality":number,"visual_playability":number,"callback":number,"payoff":number,"pacing":number},"overall_score":number,"issues":["..."],"rewrite_brief":"...","verdict":"revise|ready"}.
+If hook_strength, laugh_density, dialogue_naturalness, two_sided_wit, escalation, coherence, visual_playability, payoff or pacing is below 7, verdict revise. A weak first line or passive second character requires revise regardless of average. Review is advisory only; production must proceed after bounded rewrite attempts."""
+DIMENSIONS=("opening_hook","laugh_density","dialogue_naturalness","character_distinction","two_sided_wit","escalation","coherence","originality","visual_playability","callback","payoff","pacing")
 
 def _parse(raw: str)->dict:
     raw=(raw or "").strip()
@@ -27,7 +26,7 @@ def _parse(raw: str)->dict:
 def review_story(client:Any, model:str, story:dict)->dict:
     response=client.chat.completions.create(model=model,messages=[
         {"role":"system","content":STORY_REVIEW_PROMPT},
-        {"role":"user","content":"Review this narration script and title.\n"+json.dumps({"title":story.get("title"),"narration":story.get("narration")},ensure_ascii=False)}
+        {"role":"user","content":"Review this structured dialogue comedy sketch.\n"+json.dumps({"title":story.get("title"),"characters":story.get("characters"),"dialogue":story.get("dialogue"),"hook_type":story.get("hook_type")},ensure_ascii=False)}
     ],temperature=0.15,max_completion_tokens=1500)
     data=_parse(response.choices[0].message.content or "")
     scores=data.get("scores") if isinstance(data.get("scores"),dict) else {}
