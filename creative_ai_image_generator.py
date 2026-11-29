@@ -77,22 +77,22 @@ def build_image_prompt(brief: ImageGenerationBrief, refinement: int = 0) -> str:
         "simplify competing background detail; sharpen the silhouette; preserve the exact beat."
         if refinement else ""
     )
-    return f"""Create ONE finished story frame for Chispa-Pifia, scene {brief.scene_number}.
-CANONICAL CHARACTER LOCK: {brief.protagonist_identity.strip()}. This is a fixed model sheet.
+    return f"""Create ONE finished dialogue-comedy frame for Relic Loop, scene {brief.scene_number}.
+CANONICAL CAST LOCK: {brief.protagonist_identity.strip()}. Every named character is a distinct recurring cast member with a fixed model-sheet identity. Do not merge characters, swap their clothing, or treat the listener as the speaker.
 WARDROBE LOCK (MANDATORY): Reproduce the exact clothing stated in the canonical character identity in every frame. Never omit the clothing, replace it with a bare white body, change its colour, or redesign it. Keep the same garments, footwear and accessories across scenes.
 Never alter head shape, face, eye spacing, body proportions, outline weight, clothing or identity.
 VISUAL STYLE LOCK: {brief.visual_style.strip()}. Character, props and environment must all be
 illustrated in the same coherent 2D cartoon language. No realistic/photo background and no 3D.
 EXACT NARRATION MOMENT: {brief.narration_beat.strip()}
-VISIBLE ACTION: Show the protagonist physically performing or reacting to the exact action
-above. Make the cause-and-effect readable in one glance. Do not add events or invent story facts.
+CURRENT DIALOGUE TURN: {brief.narration_beat.strip()}
+COMPOSITION PRIORITY: Identify CURRENT SPEAKER, LISTENER, FOCUS CHARACTER and SHOT INTENT from the dialogue-turn fields above. For speaker_closeup, the current speaker must be the unmistakable focal character. For over_shoulder, keep the current speaker in focus and use the listener only as foreground context. For two_shot, show both named characters with stable screen positions. For reaction_closeup, focus on the named listener while the current speaker remains off-camera. Show the stated visible action; do not invent events or swap who is speaking.
 SETTING: {brief.setting.strip()}
 CONTINUITY STATE: {prior}
 STORY-CRITICAL PROPS: {props}
 COMPOSITION: {brief.shot_direction.strip()}. Vertical portrait 9:16. One dominant focal action,
 clear foreground/midground/background separation, expressive face and body language, intentional
 camera angle, readable lighting, clean edges, balanced negative space, phone-screen legibility.
-Frame the exact active speaker for speaker_closeup/over_shoulder shots; for reaction_closeup, frame the listener's reaction instead. Keep all recurring characters on-model even when only one is in frame. Maintain continuity
+Never substitute a generic protagonist for the named focus character. Keep all recurring characters on-model even when only one is in frame. Maintain continuity
 of object ownership, prop state, clothing, location, lighting direction and screen direction.
 ZERO TEXT: no captions, typography, words, letters, numbers, symbols, speech bubbles, logos,
 watermarks, labels, readable signs or interface elements anywhere.
