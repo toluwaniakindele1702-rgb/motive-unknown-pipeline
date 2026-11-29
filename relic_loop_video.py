@@ -187,7 +187,38 @@ def _estimated_word_timings(text: str, duration: float) -> list[dict]:
 
 
 async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
-    """Synthesize the complete script as one continuous narrator performance."""
+    """Use NVIDIA's hosted Magpie API first, with Edge TTS as a safety fallback."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    api_key = os.getenv("MAGPIE_TTS_API", "").strip()
+    if api_key:
+        voice = os.getenv("MAGPIE_TTS_VOICE", "Magpie-Multilingual.EN-US.Aria").strip()
+        endpoint = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize"
+        form = {
+            "text": (None, text), "language": (None, "en-US"),
+            "voice": (None, voice), "encoding": (None, "LINEAR_PCM"),
+            "sample_rate_hz": (None, "22050"),
+        }
+        try:
+            if len(text) > 2000:
+                raise ValueError("Magpie allows up to 2,000 normalized characters per request.")
+            response = requests.post(endpoint, headers={"Authorization": f"Bearer {api_key}"},
+                                     files=form, timeout=180)
+            if not response.ok:
+                raise RuntimeError(f"NVIDIA Magpie HTTP {response.status_code}: {response.text[:1000]}")
+            if not response.content.startswith(b"RIFF") or b"WAVE" not in response.content[:16]:
+                raise RuntimeError("NVIDIA Magpie did not return a valid WAV file.")
+            target.write_bytes(response.content)
+            duration = _duration(target)
+            cues = _estimated_word_timings(text, duration)
+            if not cues:
+                raise RuntimeError("Magpie audio has no usable caption timings.")
+            print(f"[VOICE] NVIDIA Magpie voice {voice}; duration {duration:.2f}s")
+            return f"NVIDIA Magpie ({voice})", cues
+        except Exception as exc:
+            print(f"[VOICE] Magpie failed; using Edge TTS fallback: {type(exc).__name__}: {exc}")
+            if target.exists():
+                target.unlink()
+
     import sys
     original_path = list(sys.path)
     sys.path[:] = [entry for entry in sys.path if Path(entry or ".").resolve() != ROOT]
@@ -195,11 +226,9 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
         import edge_tts
     finally:
         sys.path[:] = original_path
-
     narrator_voice = os.getenv("RELIC_LOOP_TTS_VOICE", "en-US-AndrewNeural").strip()
     rate = os.getenv("RELIC_LOOP_TTS_RATE", "+2%")
     pitch = os.getenv("RELIC_LOOP_TTS_PITCH", "+0Hz")
-    target.parent.mkdir(parents=True, exist_ok=True)
     cues: list[dict] = []
     communicate = edge_tts.Communicate(text, narrator_voice, rate=rate, pitch=pitch)
     try:
@@ -209,15 +238,13 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
                     audio_file.write(event.get("data", b""))
                 elif event.get("type") == "WordBoundary":
                     offset = float(event.get("offset", 0)) / 10_000_000
-                    boundary_duration = float(event.get("duration", 0)) / 10_000_000
-                    cues.append({"start": offset, "end": offset + boundary_duration,
-                                 "text": event.get("text", "")})
+                    event_duration = float(event.get("duration", 0)) / 10_000_000
+                    cues.append({"start": offset, "end": offset + event_duration, "text": event.get("text", "")})
     except Exception as exc:
-        print(f"[VOICE] Edge TTS streaming failed; retrying complete narration: {type(exc).__name__}: {exc}")
+        print(f"[VOICE] Edge TTS streaming failed; retrying: {type(exc).__name__}: {exc}")
         if target.exists():
             target.unlink()
         cues = []
-
     audio_valid = target.is_file() and target.stat().st_size >= 512
     duration = 0.0
     if audio_valid:
@@ -230,26 +257,18 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
             target.unlink()
         await edge_tts.Communicate(text, narrator_voice, rate=rate, pitch=pitch).save(str(target))
         if not target.is_file() or target.stat().st_size < 512:
-            raise RuntimeError("Edge TTS returned no usable audio for the complete narration")
+            raise RuntimeError("Edge TTS returned no usable audio.")
         duration = _duration(target)
-
     if not cues:
         cues = _estimated_word_timings(text, duration)
-        print("[VOICE] Edge TTS omitted word timings; using measured-duration caption timings")
     else:
-        cues = [
-            {"start": max(0.0, min(float(cue["start"]), duration)),
-             "end": max(0.0, min(float(cue["end"]), duration)),
-             "text": cue["text"]}
-            for cue in cues
-            if float(cue.get("end", 0)) > float(cue.get("start", 0))
-        ]
-    if not cues:
-        raise RuntimeError("Narration audio was created, but no usable caption timings could be generated")
-    if not target.is_file() or target.stat().st_size < 5000:
-        raise RuntimeError("Narration synthesis did not produce a usable audio track")
-    print(f"[VOICE] one continuous narrator track generated; voice: {narrator_voice}; duration: {duration:.2f}s")
-    return narrator_voice, cues
+        cues = [{"start": max(0.0, min(float(x["start"]), duration)),
+                 "end": max(0.0, min(float(x["end"]), duration)), "text": x["text"]}
+                for x in cues if float(x.get("end", 0)) > float(x.get("start", 0))]
+    if not cues or target.stat().st_size < 5000:
+        raise RuntimeError("Edge TTS did not produce usable narration and caption timings.")
+    print(f"[VOICE] Edge TTS fallback voice {narrator_voice}; duration {duration:.2f}s")
+    return f"Edge TTS fallback ({narrator_voice})", cues
 
 def _duration(path: Path) -> float:
     raw = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -302,10 +321,10 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
     last_error = None
     hook_style = HOOK_STYLES[(int(time.strftime("%j")) + len(topic or "")) % len(HOOK_STYLES)]
     # Story length is a minimum only. Never reject a coherent draft for being long.
-    target_words = (180, 0)
+    target_words = (85, 0)
     for attempt in range(3):
         brief = CreativeBrief(topic=topic, hook_style=hook_style,
-                              duration_seconds=(50, 90), target_words=target_words)
+                              duration_seconds=(30, 40), target_words=target_words)
         try:
             story = generate_story(client, model, brief, feedback, recent_story_summaries or [])
             story["hook_style"] = hook_style
@@ -331,7 +350,7 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
                 print(f"[CREATIVE AI] Draft used direct speech; requesting a reported-speech rewrite ({attempt + 1}/3)")
             else:
                 print(f"[CREATIVE AI] Draft below {target_words[0]} words; requesting a fresh draft ({attempt + 1}/3)")
-    raise ValueError(f"Creative AI could not produce a story of at least 180 words after three attempts: {last_error}")
+    raise ValueError(f"Creative AI could not produce a story of at least 85 words after three attempts: {last_error}")
 
 
 def produce_video(topic: str = "", previous_feedback: dict | None = None,
@@ -404,7 +423,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         print(f"[VIDEO] image {index}/{len(beats)} complete")
     report["stages"].append({"name": "image_generation", "status": "completed", "count": len(images)})
 
-    audio_path = run_dir / "narration.mp3"
+    audio_path = run_dir / "narration.wav"
     voice_used, word_cues = asyncio.run(_synthesize_voice(story["narration"], audio_path))
     report["stages"].append({"name": "voice_generation", "status": "completed", "voice": voice_used, "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
     video_path = run_dir / "relic_loop_video.mp4"
