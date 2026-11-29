@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
 from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions, _motion_expression
@@ -166,5 +167,40 @@ class RelicLoopVideoTests(unittest.TestCase):
         with patch("relic_loop_video._run", return_value=fake):
             with self.assertRaises(RuntimeError):
                 _duration(Path("unused"))
+
+    def test_cloudflare_image_retries_transient_server_error(self):
+        import os
+        import relic_loop_video
+        image_bytes = b"\x89PNG\r\n\x1a\n" + (b"x" * 3000)
+        unavailable = SimpleNamespace(
+            ok=False, status_code=503, text="temporary capacity issue", headers={},
+        )
+        available = SimpleNamespace(
+            ok=True, status_code=200, text="", headers={"content-type": "image/png"},
+            content=image_bytes,
+        )
+        with patch.dict(os.environ, {
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+            "CLOUDFLARE_API_TOKEN": "test-token",
+        }), patch("relic_loop_video.requests.post", side_effect=[unavailable, available]) as post, \
+             patch("relic_loop_video.time.sleep"):
+            result = relic_loop_video._cloudflare_image("test prompt")
+        self.assertEqual(result, image_bytes)
+        self.assertEqual(post.call_count, 2)
+
+    def test_cloudflare_daily_quota_failure_is_not_retried(self):
+        import os
+        import relic_loop_video
+        exhausted = SimpleNamespace(
+            ok=False, status_code=429, text="Daily free allocation exhausted", headers={},
+        )
+        with patch.dict(os.environ, {
+            "CLOUDFLARE_ACCOUNT_ID": "test-account",
+            "CLOUDFLARE_API_TOKEN": "test-token",
+        }), patch("relic_loop_video.requests.post", return_value=exhausted) as post, \
+             patch("relic_loop_video.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "quota is exhausted"):
+                relic_loop_video._cloudflare_image("test prompt")
+        self.assertEqual(post.call_count, 1)
 if __name__ == "__main__":
     unittest.main()
