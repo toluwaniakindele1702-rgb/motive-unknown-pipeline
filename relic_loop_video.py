@@ -186,25 +186,116 @@ def _estimated_word_timings(text: str, duration: float) -> list[dict]:
     return cues
 
 
+def _qwen_text_chunks(text: str, max_chars: int = 560) -> list[str]:
+    """Split narration at sentence/word boundaries under Qwen's 600-char API limit."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    chunks: list[str] = []
+    current = ""
+    for sentence in sentences:
+        words = sentence.split()
+        if not words:
+            continue
+        pieces: list[str] = []
+        piece = ""
+        for word in words:
+            candidate = f"{piece} {word}".strip()
+            if len(candidate) > max_chars:
+                if piece:
+                    pieces.append(piece)
+                piece = word
+            else:
+                piece = candidate
+        if piece:
+            pieces.append(piece)
+        for part in pieces:
+            candidate = f"{current} {part}".strip()
+            if len(candidate) > max_chars and current:
+                chunks.append(current)
+                current = part
+            else:
+                current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _synthesize_qwen_audio(text: str, target: Path, api_key: str) -> tuple[str, list[dict]]:
+    """Generate narration with Qwen3-TTS Flash using the English male Ryan voice."""
+    import wave
+
+    endpoint = "https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+    chunks = _qwen_text_chunks(text)
+    if not chunks:
+        raise RuntimeError("Qwen received empty narration.")
+    temp_paths: list[Path] = []
+    try:
+        for index, chunk in enumerate(chunks):
+            response = requests.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={"model": "qwen3-tts-flash",
+                      "input": {"text": chunk, "voice": "Ryan", "language_type": "English"}},
+                timeout=180,
+            )
+            if not response.ok:
+                raise RuntimeError(f"Qwen TTS HTTP {response.status_code}: {response.text[:900]}")
+            payload = response.json()
+            audio_url = (payload.get("output") or {}).get("audio", {}).get("url")
+            if not audio_url:
+                raise RuntimeError(f"Qwen TTS response contained no audio URL: {str(payload)[:700]}")
+            audio_response = requests.get(audio_url, timeout=180)
+            if not audio_response.ok or not audio_response.content.startswith(b"RIFF"):
+                raise RuntimeError(f"Qwen audio download failed: HTTP {audio_response.status_code}")
+            part_path = target.with_name(f"{target.stem}.qwen-part-{index}.wav")
+            part_path.write_bytes(audio_response.content)
+            temp_paths.append(part_path)
+
+        if len(temp_paths) == 1:
+            target.write_bytes(temp_paths[0].read_bytes())
+        else:
+            with wave.open(str(temp_paths[0]), "rb") as first:
+                params = first.getparams()
+                frames = [first.readframes(first.getnframes())]
+            for part_path in temp_paths[1:]:
+                with wave.open(str(part_path), "rb") as part:
+                    if part.getparams()[:4] != params[:4]:
+                        raise RuntimeError("Qwen returned incompatible WAV formats across narration chunks.")
+                    frames.append(part.readframes(part.getnframes()))
+            with wave.open(str(target), "wb") as output:
+                output.setparams(params)
+                for frame_data in frames:
+                    output.writeframes(frame_data)
+
+        duration = _duration(target)
+        cues = _estimated_word_timings(text, duration)
+        if not cues:
+            raise RuntimeError("Qwen audio was generated but caption timings could not be built.")
+        print(f"[VOICE] Qwen3-TTS generated narration with male Ryan voice; {len(chunks)} chunk(s), {duration:.2f}s")
+        return "Qwen3-TTS (Ryan, male)", cues
+    finally:
+        for part_path in temp_paths:
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
-    """Use NVIDIA's hosted Magpie API first, with Edge TTS as a safety fallback."""
+    """Try Magpie male voice, then Qwen male voice, then Edge's male narrator."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    api_key = os.getenv("MAGPIE_TTS_API", "").strip()
-    if api_key:
-        voice = os.getenv("MAGPIE_TTS_VOICE", "Magpie-Multilingual.EN-US.Aria").strip()
+    magpie_key = os.getenv("MAGPIE_TTS_API", "").strip()
+    if magpie_key:
+        voice = os.getenv("MAGPIE_TTS_VOICE", "Magpie-Multilingual.EN-US.Jason").strip()
         endpoint = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize"
-        form = {
-            "text": (None, text), "language": (None, "en-US"),
-            "voice": (None, voice), "encoding": (None, "LINEAR_PCM"),
-            "sample_rate_hz": (None, "22050"),
-        }
+        form = {"text": (None, text), "language": (None, "en-US"), "voice": (None, voice),
+                "encoding": (None, "LINEAR_PCM"), "sample_rate_hz": (None, "22050")}
         try:
             if len(text) > 2000:
                 raise ValueError("Magpie allows up to 2,000 normalized characters per request.")
-            response = requests.post(endpoint, headers={"Authorization": f"Bearer {api_key}"},
+            response = requests.post(endpoint, headers={"Authorization": f"Bearer {magpie_key}"},
                                      files=form, timeout=180)
             if not response.ok:
-                raise RuntimeError(f"NVIDIA Magpie HTTP {response.status_code}: {response.text[:1000]}")
+                raise RuntimeError(f"NVIDIA Magpie HTTP {response.status_code}: {response.text[:900]}")
             if not response.content.startswith(b"RIFF") or b"WAVE" not in response.content[:16]:
                 raise RuntimeError("NVIDIA Magpie did not return a valid WAV file.")
             target.write_bytes(response.content)
@@ -212,12 +303,19 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
             cues = _estimated_word_timings(text, duration)
             if not cues:
                 raise RuntimeError("Magpie audio has no usable caption timings.")
-            print(f"[VOICE] NVIDIA Magpie voice {voice}; duration {duration:.2f}s")
-            return f"NVIDIA Magpie ({voice})", cues
+            print(f"[VOICE] NVIDIA Magpie generated narration with male voice {voice}; {duration:.2f}s")
+            return f"NVIDIA Magpie ({voice}, male)", cues
         except Exception as exc:
-            print(f"[VOICE] Magpie failed; using Edge TTS fallback: {type(exc).__name__}: {exc}")
-            if target.exists():
-                target.unlink()
+            print(f"[VOICE] Magpie failed; trying Qwen: {type(exc).__name__}: {exc}")
+            target.unlink(missing_ok=True)
+
+    qwen_key = os.getenv("DASHSCOPE_API_KEY", "").strip()
+    if qwen_key:
+        try:
+            return _synthesize_qwen_audio(text, target, qwen_key)
+        except Exception as exc:
+            print(f"[VOICE] Qwen failed; trying Edge TTS: {type(exc).__name__}: {exc}")
+            target.unlink(missing_ok=True)
 
     import sys
     original_path = list(sys.path)
@@ -242,8 +340,7 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
                     cues.append({"start": offset, "end": offset + event_duration, "text": event.get("text", "")})
     except Exception as exc:
         print(f"[VOICE] Edge TTS streaming failed; retrying: {type(exc).__name__}: {exc}")
-        if target.exists():
-            target.unlink()
+        target.unlink(missing_ok=True)
         cues = []
     audio_valid = target.is_file() and target.stat().st_size >= 512
     duration = 0.0
@@ -253,8 +350,7 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
         except Exception:
             audio_valid = False
     if not audio_valid:
-        if target.exists():
-            target.unlink()
+        target.unlink(missing_ok=True)
         await edge_tts.Communicate(text, narrator_voice, rate=rate, pitch=pitch).save(str(target))
         if not target.is_file() or target.stat().st_size < 512:
             raise RuntimeError("Edge TTS returned no usable audio.")
@@ -267,8 +363,9 @@ async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
                 for x in cues if float(x.get("end", 0)) > float(x.get("start", 0))]
     if not cues or target.stat().st_size < 5000:
         raise RuntimeError("Edge TTS did not produce usable narration and caption timings.")
-    print(f"[VOICE] Edge TTS fallback voice {narrator_voice}; duration {duration:.2f}s")
-    return f"Edge TTS fallback ({narrator_voice})", cues
+    print(f"[VOICE] Edge TTS fallback generated narration with male voice {narrator_voice}; {duration:.2f}s")
+    return f"Edge TTS fallback ({narrator_voice}, male)", cues
+
 
 def _duration(path: Path) -> float:
     raw = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
