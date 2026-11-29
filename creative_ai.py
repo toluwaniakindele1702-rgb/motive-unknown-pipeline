@@ -122,7 +122,7 @@ STRUCTURE:
 - No prose paragraphs in the dialogue. No narrator monologue. If a tiny action beat is essential, put it in visual_action, not spoken dialogue.
 
 VISUAL DIRECTOR FIELDS:
-For every dialogue turn, supply speaker (exact character name), line (only spoken words; no speaker label, quotation marks or stage directions), delivery (concise performance direction), visual_action (one specific visible action or facial reaction), and shot (one of speaker_closeup, over_shoulder, two_shot, reaction_closeup, wide_action). Use speaker_closeup for most spoken lines; reaction_closeup when the listener's silent reaction is the joke; use two_shot/wide_action sparingly.
+For every dialogue turn, supply speaker (exact character name), line (only spoken words; no speaker label, quotation marks or stage directions), delivery (concise performance direction), visual_action (one specific visible action or facial reaction), and shot (one of speaker_closeup, over_shoulder, two_shot, reaction_closeup, wide_action). Use speaker_closeup for most spoken lines; reaction_closeup only when the listener's silent reaction is the joke. For reaction_closeup, visual_action must describe the LISTENER, not the current speaker. Use two_shot/wide_action sparingly.
 The characters array must give each character a stable, distinctive visual_description, including wardrobe and distinguishing features, reusable in every frame. Keep identity consistent.
 
 Return ONLY valid JSON with exactly these keys:
@@ -248,7 +248,7 @@ Write the sketch as 14–24 alternating dialogue turns between 2–3 clearly dif
 
 Make the premise coherent: each new turn follows from what was just said or done. No random accidents or unrelated gags. Avoid repetitive question-answer patterns where one character only feeds the protagonist jokes. Do not explain jokes, announce that something is funny, or add a moral. Use original material; do not imitate or reuse known sample sketches. No Nigerian names or references.
 
-For every turn provide speaker, line, delivery, visual_action and shot. Keep visual_action filmable in one still frame. Use shot values speaker_closeup, over_shoulder, two_shot, reaction_closeup or wide_action. The characters array must give stable visual descriptions, wardrobe and distinguishing features. Every dialogue speaker must exactly match a character name. Dialogue lines contain only spoken words, without names, quotation marks, parentheses or stage directions.
+For every turn provide speaker, line, delivery, visual_action and shot. Keep visual_action filmable in one still frame. Use shot values speaker_closeup, over_shoulder, two_shot, reaction_closeup or wide_action. If shot is reaction_closeup, visual_action must describe the listener's reaction. The characters array must give stable visual descriptions, wardrobe and distinguishing features. Every dialogue speaker must exactly match a character name. Dialogue lines contain only spoken words, without names, quotation marks, parentheses or stage directions.
 
 Return only the exact JSON schema required in the system message. The narration field is not requested; the pipeline derives the speech track from dialogue. Do not include extra keys."""
 
@@ -265,7 +265,7 @@ def generate_story(
     internal reasoning. A 2,500-token cap can therefore be exhausted before the
     JSON document is emitted, even though the requested story is modest.
     Increase the budget progressively on truncation; this is independent of the
-    story's word-count rule (180 minimum, no maximum).
+    story's word-count rule (180–215 words).
     """
     brief = brief or CreativeBrief()
     messages = [
