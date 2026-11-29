@@ -443,7 +443,7 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             if not (format_error or too_short):
                 raise
             last_error = exc
-            retry_feedback.story_notes = (retry_feedback.story_notes + [f"FORMAT REPAIR {attempt + 1}: previous draft failed validation ({message}). Return the exact structured dialogue schema with 2–3 described characters, 10–28 valid speaker turns, 180–215 spoken words, and visual_action plus shot for every line. Do not revert to narrated prose."])[-8:]
+            retry_feedback.story_notes = (retry_feedback.story_notes + [f"FORMAT REPAIR {attempt + 1}: previous draft failed validation ({message}). Return the exact structured dialogue schema with 2–3 described characters, 14–24 valid speaker turns, 180–215 spoken words, and visual_action plus shot for every line. Do not revert to narrated prose."])[-8:]
             print(f"[CREATIVE AI] Dialogue format/length invalid; requesting a corrected sketch ({attempt + 1}/3): {message}")
     raise ValueError(f"Creative AI could not produce a valid 180–215-word dialogue comedy sketch after three attempts: {last_error}")
 
@@ -522,10 +522,13 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     }
     for index, turn in enumerate(dialogue_turns, 1):
         speaker = turn["speaker"]
+        listener = next((character["name"] for character in story["characters"]
+                         if character["name"].lower() != speaker.lower()), "")
+        focus_character = listener if turn["shot"] == "reaction_closeup" else speaker
         visual_beat = (
-            f'CURRENT SPEAKER: {speaker}. SPOKEN LINE: {turn["line"]}. '
-            f'DELIVERY: {turn["delivery"]}. VISIBLE ACTION: {turn["visual_action"]}. '
-            f'SHOT INTENT: {turn["shot"]}.'
+            f'CURRENT SPEAKER: {speaker}. LISTENER: {listener}. FOCUS CHARACTER: {focus_character}. '
+            f'SPOKEN LINE: {turn["line"]}. DELIVERY: {turn["delivery"]}. '
+            f'VISIBLE ACTION: {turn["visual_action"]}. SHOT INTENT: {turn["shot"]}.'
         )
         shot_direction = shot_descriptions.get(turn["shot"], shot_descriptions["speaker_closeup"])
         shot_direction += " Frame the intended speaker/listener for this exact turn. Maintain conversational eyeline and consistent screen direction."
