@@ -19,6 +19,10 @@ def _dialogue_fixture():
         "The cheese says it will only speak when it reaches room temperature.",
         "Fine. Put it in the witness chair, but keep it away from the crackers.",
         "The crackers already hired a lawyer, and apparently it is a biscuit.",
+        "Then I want a second opinion from the toaster; it has been suspiciously quiet.",
+        "The toaster says it refuses to testify without a proper breakfast allowance.",
+        "Tell it the allowance is two slices, and absolutely no jam-related bribery.",
+        "The toaster accepts, but insists the butter be placed under witness protection.",
     ]
     turns = [{"speaker": "Milo" if i % 2 == 0 else "Nora", "line": line,
               "delivery": "dead serious", "visual_action": "holds eye contact across desk",
