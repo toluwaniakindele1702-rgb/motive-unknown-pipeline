@@ -27,7 +27,7 @@ Review only the evidence supplied. Never invent details about unseen images,
 unheard audio, or unavailable video. Distinguish observed facts from uncertain
 inferences. Give specific, actionable feedback, not generic praise.
 
-Assess: opening hook, story coherence, pacing, setup/payoff, originality,
+Assess: first spoken hook line, dialogue laugh density, character distinction, two-sided wit, story coherence, pacing, setup/payoff, originality,
 visual clarity, visual continuity, audio clarity, and technical polish.
 A missing evidence source must be marked not_assessed, not guessed.
 Scores are advisory diagnostic measurements, not pass/fail decisions.
@@ -203,7 +203,7 @@ def build_evaluator_prompt(payload: Mapping[str, Any], deterministic_observation
     allowed = {
         key: payload.get(key)
         for key in (
-            "title", "narration", "transcript", "duration_seconds", "scenes",
+            "title", "narration", "transcript", "dialogue", "characters", "duration_seconds", "scenes",
             "image_descriptions", "image_inspections", "visual_observations",
             "continuity_issues", "clarity_issues", "audio_observations",
             "audio_clarity_issues", "audio_pacing_issues", "audio_technical_issues",
