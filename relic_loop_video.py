@@ -102,19 +102,64 @@ def _cloudflare_image(prompt: str, refs: list[tuple[str, bytes, str]] | None = N
             im = im.convert("RGB"); im.thumbnail((511, 511), Image.Resampling.LANCZOS)
             buf = BytesIO(); im.save(buf, format="JPEG", quality=88)
         form[f"input_image_{i}"] = (f"reference_{i}.jpg", buf.getvalue(), "image/jpeg")
-    response = requests.post(url, headers={"Authorization": f"Bearer {token}"}, files=form, timeout=180)
-    if not response.ok:
-        raise RuntimeError(f"Cloudflare image API HTTP {response.status_code}: {response.text[:1000]}")
+    response = None
+    for attempt in range(1, 4):
+        try:
+            response = requests.post(
+                url, headers={"Authorization": f"Bearer {token}"},
+                files=form, timeout=(20, 180),
+            )
+        except requests.exceptions.RequestException as exc:
+            if attempt == 3:
+                raise RuntimeError(
+                    f"Cloudflare image request failed after {attempt} attempts: {type(exc).__name__}: {exc}"
+                ) from exc
+            delay = min(20, 4 * attempt)
+            print(f"[IMAGE PROVIDER] Cloudflare network error; retrying in {delay}s ({attempt}/3)")
+            time.sleep(delay)
+            continue
+
+        if response.ok:
+            break
+        body = response.text[:1000]
+        lower_body = body.lower()
+        if response.status_code == 429 and any(
+            marker in lower_body for marker in ("daily free allocation", "quota exceeded", "neuron quota")
+        ):
+            raise RuntimeError(
+                "Cloudflare image quota is exhausted; retrying cannot restore account quota: " + body
+            )
+        transient = response.status_code == 429 or response.status_code >= 500
+        if not transient or attempt == 3:
+            raise RuntimeError(
+                f"Cloudflare image API HTTP {response.status_code} after {attempt} attempt(s): {body}"
+            )
+        retry_after = response.headers.get("retry-after", "")
+        try:
+            delay = min(30, max(2, float(retry_after)))
+        except (TypeError, ValueError):
+            delay = min(20, 4 * attempt)
+        print(f"[IMAGE PROVIDER] Cloudflare HTTP {response.status_code}; retrying in {delay:g}s ({attempt}/3)")
+        time.sleep(delay)
+
+    if response is None or not response.ok:
+        raise RuntimeError("Cloudflare image request ended without a successful response")
     content_type = response.headers.get("content-type", "")
     if "image/" in content_type:
         blob = response.content
     else:
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise RuntimeError("Cloudflare returned a non-image, non-JSON success response") from exc
         result = payload.get("result") or {}
         blob = result.get("image")
         if isinstance(blob, str):
             import base64
-            blob = base64.b64decode(blob)
+            try:
+                blob = base64.b64decode(blob, validate=True)
+            except Exception as exc:
+                raise RuntimeError("Cloudflare returned invalid base64 image bytes") from exc
         if not isinstance(blob, bytes):
             raise RuntimeError("Cloudflare returned no image bytes")
     if len(blob) < 2048:
