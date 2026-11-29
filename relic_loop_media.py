@@ -163,47 +163,73 @@ def build_sound_effect_track(
     output_path: Path,
     sample_rate: int = 48000,
 ) -> list[dict]:
-    """Synthesize sparse story-aware cues into one full-length WAV track."""
+    """Synthesize story-aware accents for the hook, comic turns and final payoff."""
     if len(beats) != len(durations) or not beats:
         raise ValueError("Sound design requires matching non-empty beat and duration lists")
     total_seconds = sum(max(0.0, float(x)) for x in durations)
     total_samples = max(1, int(math.ceil(total_seconds * sample_rate)))
     mix = array.array("h", [0]) * total_samples
 
-    cues: list[tuple[float, str, int]] = []
+    # The opening gets a quick whoosh. Distinct absurd reveals, reversals and
+    # punchline words receive a quiet pop/chime near the end of their spoken beat.
+    reveal_pattern = re.compile(
+        r"\b(reveal(?:ed)?|secret|truth|realiz(?:e|ed)|finally|discovered|"
+        r"found out|turns out|actually|except|unless)\b", re.I)
+    punch_pattern = re.compile(
+        r"\b(suddenly|instead|refuses?|sells?|charged|auditioning|backwards|"
+        r"protection|quantum|existential|poetry|telegram|vending machine|"
+        r"time machine|crumpet|toaster|coupon|crumbs|cat|lawyer)\b", re.I)
+
+    cue_candidates: list[tuple[float, str, int, int]] = []
     elapsed = 0.0
     for index, (beat, seconds) in enumerate(zip(beats, durations)):
+        seconds = max(0.0, float(seconds))
         text = str(beat).lower()
         kind = None
+        priority = 0
         if index == 0:
-            kind = "whoosh"
-        if re.search(r"\b(reveal|revealed|secret|truth|realized|finally|discovered|found out)\b", text):
-            kind = "chime"
-        elif re.search(r"\b(suddenly|dropped|slam|crash|burst|knocked|grabbed|snatched|opened)\b", text):
-            kind = "pop"
-        elif re.search(r"\b(looked|turned|noticed|found|saw)\b", text) and index % 2 == 0:
-            kind = "whoosh"
-        cue_time = elapsed + min(0.16, max(0.04, float(seconds) * 0.04))
-        if kind and (not cues or cue_time - cues[-1][0] >= 4.0):
-            cues.append((cue_time, kind, index + 1))
-        elapsed += float(seconds)
+            kind, priority = "whoosh", 3
+        if reveal_pattern.search(text):
+            kind, priority = "chime", 2
+        elif punch_pattern.search(text) or "!" in text or "?" in text:
+            kind, priority = "pop", 1
+        # Land the cue close to the comic word/button, not at the start of a line.
+        cue_time = elapsed + max(0.08, seconds * (0.76 if index else 0.06))
+        if kind:
+            cue_candidates.append((cue_time, kind, index + 1, priority))
+        elapsed += seconds
 
-    # Always provide a soft closing accent when the script has no obvious reveal word.
-    if total_seconds > 8 and (not cues or cues[-1][2] != len(beats)):
-        cues.append((max(0.0, total_seconds - 0.48), "chime", len(beats)))
-    cues = cues[:5]
+    # Preserve a clear accent on the final button, even if it has no trigger word.
+    if total_seconds > 8:
+        cue_candidates.append((max(0.0, total_seconds - 0.42), "chime", len(beats), 4))
+
+    selected: list[tuple[float, str, int]] = []
+    for cue_time, kind, scene, priority in sorted(cue_candidates, key=lambda x: (x[0], -x[3])):
+        if scene == len(beats):
+            # Final payoff is mandatory; replace a nearby non-final cue if needed.
+            selected = [cue for cue in selected if cue[2] != len(beats)]
+            selected.append((cue_time, "chime", scene))
+            continue
+        if len(selected) >= 4:
+            continue
+        if selected and cue_time - selected[-1][0] < 2.4:
+            continue
+        selected.append((cue_time, kind, scene))
 
     cue_report = []
-    for cue_time, kind, scene in cues:
+    for cue_time, kind, scene in selected:
         effect = _synthesize_effect(kind, sample_rate)
-        start = min(total_samples, int(cue_time * sample_rate))
+        start_sample = min(total_samples, int(cue_time * sample_rate))
         for offset, sample in enumerate(effect):
-            target = start + offset
+            target = start_sample + offset
             if target >= total_samples:
                 break
             mixed = int(mix[target]) + int(sample * 0.78)
             mix[target] = max(-32767, min(32767, mixed))
-        cue_report.append({"scene": scene, "time_seconds": round(cue_time, 2), "effect": kind, "level": "subtle"})
+        cue_report.append({"scene": scene, "time_seconds": round(cue_time, 2),
+                           "effect": kind, "level": "subtle", "purpose":
+                           "opening_hook" if scene == 1 else
+                           "final_payoff" if scene == len(beats) else "comic_beat"})
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,7 +242,6 @@ def build_sound_effect_track(
         wav.setframerate(sample_rate)
         wav.writeframes(pcm.tobytes())
     return cue_report
-
 
 def self_test() -> None:
     """Render a tiny moving clip and WAV offline to catch broken media wiring."""
