@@ -24,6 +24,28 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertEqual(" ".join(beats), narration)
         self.assertTrue(all(beat.endswith(".") for beat in beats))
 
+    def test_five_long_sentences_always_form_five_visual_beats(self):
+        narration = (
+            "The first sentence is deliberately long and establishes the ridiculous situation. "
+            "The second sentence adds another detail that makes the situation even stranger. "
+            "The third sentence gives the supporting character a funny reaction. "
+            "The fourth sentence introduces a clear reversal in the situation. "
+            "The fifth sentence delivers the final comic consequence."
+        )
+        beats = split_story_into_scenes(narration, 10)
+        self.assertEqual(len(beats), 5)
+        self.assertEqual(" ".join(beats), narration)
+        self.assertTrue(all(beat.strip() for beat in beats))
+
+    def test_scene_split_reserves_enough_sentences_for_requested_groups(self):
+        narration = " ".join(
+            f"Sentence {i} contains a distinct visual action and a clear comic reaction."
+            for i in range(1, 13)
+        )
+        beats = split_story_into_scenes(narration, 10)
+        self.assertEqual(len(beats), 10)
+        self.assertEqual(" ".join(beats), narration)
+
     def test_short_sentence_count_falls_back_to_balanced_visual_beats(self):
         narration = " ".join(f"word{i}" for i in range(180)) + "."
         beats = split_story_into_scenes(narration, 10)
