@@ -235,7 +235,7 @@ def self_test() -> None:
         ])
         rendered = root / "motion.mp4"
         report = render_motion_video([still], [0.6], rendered, width=144, height=256, fps=15)
-        assert rendered.is_file() and report[0]["motion"] == "gentle_push_in"
+        assert rendered.is_file() and report[0]["motion"] == "speaker_punch_in"
         wav_path = root / "sfx.wav"
         cues = build_sound_effect_track(["A mysterious letter appeared.", "The secret was revealed."],
                                         [0.6, 0.6], wav_path)
