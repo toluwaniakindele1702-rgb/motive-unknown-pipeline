@@ -21,6 +21,8 @@ class StoryQualityGateTests(unittest.TestCase):
     def test_review_prompt_enforces_dialogue_sketch_format(self):
         self.assertIn("dialogue-driven animated comedy sketch", STORY_REVIEW_PROMPT)
         self.assertIn("laugh density", STORY_REVIEW_PROMPT.lower())
+        self.assertIn("first spoken line itself", STORY_REVIEW_PROMPT.lower())
+        self.assertIn("final line must transform an earlier detail", STORY_REVIEW_PROMPT.lower())
         self.assertIn("Both main speakers", STORY_REVIEW_PROMPT)
         self.assertNotIn("ONE narrator", STORY_REVIEW_PROMPT)
         self.assertNotIn("indirect/reported speech", STORY_REVIEW_PROMPT)
@@ -96,6 +98,43 @@ class StoryQualityGateTests(unittest.TestCase):
         )
         self.assertEqual(selected["title"], "Keep this")
         self.assertTrue(history[-1]["best_candidate_retained"])
+
+    def test_weak_callback_and_payoff_force_revision(self):
+        from story_quality_gate import review_story
+        class FakeCompletions:
+            def create(self, **kwargs):
+                scores = {dimension: 9 for dimension in DIMENSIONS}
+                scores["callback"] = 4
+                scores["payoff"] = 5
+                payload = {"scores": scores, "overall_score": 9.5, "issues": ["Turn 18: weak button"],
+                           "rewrite_brief": "Transform the opening object in the final line.", "verdict": "ready"}
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))])
+        client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+        review = review_story(client, "test-model", {"title": "Test", "dialogue": []})
+        self.assertEqual(review["verdict"], "revise")
+        self.assertLess(review["overall_score"], 9)
+
+    def test_rewrites_are_based_on_best_candidate_not_last_candidate(self):
+        class FakeCompletions:
+            def __init__(self):
+                self.scores = [7.0, 6.0, 8.0, 7.5]
+            def create(self, **kwargs):
+                score = self.scores.pop(0)
+                payload = {"scores": {dimension: score for dimension in DIMENSIONS},
+                           "overall_score": score, "issues": ["Weak callback"],
+                           "rewrite_brief": "Improve the callback and final reversal.",
+                           "verdict": "revise" if score < 8 else "ready"}
+                return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))])
+        client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+        seen=[]
+        drafts=iter([{"title":"A"},{"title":"B"},{"title":"C"},{"title":"D"}])
+        def generate(feedback):
+            seen.append(feedback)
+            return next(drafts)
+        selected, history, _ = run_story_gate(client,"test-model",generate,{},max_rewrites=2,candidate_count=2)
+        self.assertEqual(selected["title"],"C")
+        self.assertEqual(len(history),4)
+        self.assertIn("COMEDY PUNCH-UP REQUIREMENTS", seen[2]["pacing_notes"][0])
 
     def test_two_candidates_select_the_higher_scoring_sketch(self):
         class FakeCompletions:
