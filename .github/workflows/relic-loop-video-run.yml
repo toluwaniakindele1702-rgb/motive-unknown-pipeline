@@ -14,8 +14,8 @@ on:
         type: boolean
         default: false
   schedule:
-    # Nigeria time (WAT, UTC+1): 06:00, 12:00, 18:00, and 00:00 daily.
-    - cron: "0 5,11,17,23 * * *"
+    # Nigeria time (WAT, UTC+1): one production run daily at 06:00.
+    - cron: "0 5 * * *"
   push:
     branches: [main, feature/relic-loop-new-pipeline]
     paths:
@@ -103,6 +103,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RAPHAEL_STORAGE_STATE_JSON: ${{ secrets.RAPHAEL_STORAGE_STATE_JSON }}
+          MAGPIE_TTS_API: ${{ secrets.MAGPIE_TTS_API }}
+          MAGPIE_TTS_VOICE: ${{ vars.MAGPIE_TTS_VOICE || 'Magpie-Multilingual.EN-US.Aria' }}
           QUALITY_AI_MODEL: ${{ vars.QUALITY_AI_MODEL || 'openai/gpt-oss-20b' }}
           CREATIVE_AI_MODEL: ${{ vars.CREATIVE_AI_MODEL || 'openai/gpt-oss-20b' }}
           RELIC_LOOP_USE_RAPHAEL: "1"
