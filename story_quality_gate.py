@@ -55,12 +55,25 @@ def coach_feedback(review:dict)->dict:
 
 def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2,
                    candidate_count:int=2)->tuple[dict,list[dict],dict]:
-    """Generate, compare, coach and retain the strongest measured sketch."""
+    """Generate, compare, coach and retain the strongest successfully generated sketch.
+
+    A failed candidate or rewrite is recorded, not allowed to discard a valid
+    candidate already produced. Quality review remains advisory and best-effort.
+    """
     history=[]
     candidates=[]
+    generation_errors=[]
     count=max(1,min(3,int(candidate_count)))
     for candidate_index in range(count):
-        candidate=generate(feedback)
+        try:
+            candidate=generate(feedback)
+        except Exception as exc:
+            message=type(exc).__name__+": "+str(exc)[:400]
+            generation_errors.append(exc)
+            history.append({"candidate":candidate_index+1,
+                            "generation_error":message,
+                            "candidate_skipped":True})
+            continue
         try:
             review=review_story(client,model,candidate)
             history.append({"candidate":candidate_index+1,**review})
@@ -75,6 +88,10 @@ def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2
                             "advisory_fallback":True})
             candidates.append((float("-inf"),candidate,None))
 
+    if not candidates:
+        detail="; ".join(str(error)[:300] for error in generation_errors[-3:])
+        raise RuntimeError("Story Quality Gate could not obtain any valid story candidate. "+detail) from (generation_errors[-1] if generation_errors else None)
+
     # If every review is unavailable, preserve the first generated sketch and
     # continue production. Review availability is never a production gate.
     scored=[item for item in candidates if item[2] is not None]
@@ -87,7 +104,13 @@ def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2
         if coaching_review["verdict"]=="ready":
             break
         feedback=coach_feedback(coaching_review)
-        candidate=generate(feedback)
+        try:
+            candidate=generate(feedback)
+        except Exception as exc:
+            history.append({"rewrite_attempt":attempt+1,
+                            "generation_error":type(exc).__name__+": "+str(exc)[:400],
+                            "best_candidate_retained":True})
+            break
         try:
             candidate_review=review_story(client,model,candidate)
             history.append({"rewrite_attempt":attempt+1,**candidate_review})
@@ -95,8 +118,6 @@ def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2
             if score is None:
                 values=[v for v in candidate_review.get("scores",{}).values() if v is not None]
                 score=sum(values)/len(values) if values else 0.0
-            # A rewrite may improve one dimension while damaging another. Never
-            # replace the strongest measured version with a weaker draft.
             if float(score) > best_score:
                 best_score,best_story,best_review=float(score),candidate,candidate_review
             coaching_review=candidate_review
