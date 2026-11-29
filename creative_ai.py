@@ -298,7 +298,7 @@ def generate_story(
                                      or "rate limit" in message
                                      or "rate_limit_exceeded" in message)
                     if is_rate_limit and rate_attempt < 3:
-                        match = re.search(r"try again in ([0-9.]+)\\s*(ms|s)", message)
+                        match = re.search(r"try again in ([0-9.]+)\s*(ms|s)", message)
                         delay = (float(match.group(1)) / (1000 if match.group(2) == "ms" else 1)
                                  if match else 2 ** rate_attempt)
                         delay = min(20.0, max(1.0, delay + 0.5))
