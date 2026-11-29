@@ -2,7 +2,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
-from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks
+import sys
+from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions, _motion_expression
 
@@ -202,5 +203,21 @@ class RelicLoopVideoTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "quota is exhausted"):
                 relic_loop_video._cloudflare_image("test prompt")
         self.assertEqual(post.call_count, 1)
+
+    def test_raphael_is_retried_when_cloudflare_fallback_fails(self):
+        import os
+        import relic_loop_video
+        generator = SimpleNamespace(generate=Mock(side_effect=[
+            RuntimeError("temporary browser failure"), b"accepted-image",
+        ]))
+        with patch.dict(os.environ, {"RAPHAEL_STORAGE_STATE_JSON": "{}",
+                                     "RELIC_LOOP_USE_RAPHAEL": "1"}), \
+             patch.dict(sys.modules, {"raphael_browser": generator}), \
+             patch("relic_loop_video._cloudflare_image",
+                   side_effect=RuntimeError("Cloudflare quota is exhausted")), \
+             patch("relic_loop_video.inspect_image", return_value=SimpleNamespace(valid=True)):
+            result = image_provider("test prompt")
+        self.assertEqual(result, b"accepted-image")
+        self.assertEqual(generator.generate.call_count, 2)
 if __name__ == "__main__":
     unittest.main()
