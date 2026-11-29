@@ -12,6 +12,7 @@ from pathlib import Path
 
 import edge_tts
 from PIL import Image
+from relic_loop_camera import camera_filter as _camera_filter, camera_profile as _camera_profile, camera_description
 
 ROOT = Path(__file__).resolve().parent
 RUN = ROOT / "state" / "current_run"
@@ -148,84 +149,13 @@ def validate_image(image: Path, index: int) -> None:
         raise SystemExit(f"Invalid generated image for beat {index}: {exc}") from exc
 
 
-def _ease(frame: str, frames: int) -> str:
-    """Smoothstep/ease-in-out progress with a literal frame denominator."""
-    denom = max(frames - 1, 1)
-    return f"(0.5-0.5*cos({frame}/{denom}*{math.pi:.12f}))"
-
-
-def _camera_filter(profile: str, frames: int) -> str:
-    """Return a story-oriented 2D camera move for one still image."""
-    p = _ease("on", frames)
-    margin = "(iw-iw/zoom)"
-    vertical_margin = "(ih-ih/zoom)"
-
-    if profile == "push_in":
-        z = f"1.00+0.10*{p}"
-        x = f"{margin}/2"
-        y = f"{vertical_margin}/2"
-    elif profile == "pull_out":
-        z = f"1.11-0.09*{p}"
-        x = f"{margin}/2"
-        y = f"{vertical_margin}/2"
-    elif profile == "pan_right":
-        z = "1.07"
-        x = f"{margin}*{p}"
-        y = f"{vertical_margin}/2-0.025*{vertical_margin}*sin(on/{max(frames - 1, 1)}*3.14159265359)"
-    elif profile == "pan_left":
-        z = "1.07"
-        x = f"{margin}*(1-{p})"
-        y = f"{vertical_margin}/2+0.025*{vertical_margin}*sin(on/{max(frames - 1, 1)}*3.14159265359)"
-    elif profile == "diagonal_right":
-        z = f"1.03+0.08*{p}"
-        x = f"{margin}*{p}"
-        y = f"{vertical_margin}*(0.64-0.28*{p})"
-    elif profile == "diagonal_left":
-        z = f"1.03+0.08*{p}"
-        x = f"{margin}*(1-{p})"
-        y = f"{vertical_margin}*(0.36+0.28*{p})"
-    elif profile == "punch_in":
-        fast = f"min(on/({max(frames - 1, 1)}*0.22),1)"
-        z = f"1.00+0.12*({fast})"
-        x = f"{margin}/2"
-        y = f"{vertical_margin}/2"
-    elif profile == "reveal":
-        z = f"1.12-0.10*{p}"
-        x = f"{margin}*(0.78-0.28*{p})"
-        y = f"{vertical_margin}*(0.35+0.30*{p})"
-    else:
-        z = f"1.04+0.025*{p}"
-        x = f"{margin}/2+0.10*{margin}*sin(on/{max(frames - 1, 1)}*6.28318530718)"
-        y = f"{vertical_margin}/2+0.07*{vertical_margin}*sin(on/{max(frames - 1, 1)}*4.71238898038)"
-
-    return (
-        f"scale=ceil(iw*1.25/2)*2:ceil(ih*1.25/2)*2,"
-        f"zoompan=z='{z}':x='{x}':y='{y}':"
-        f"d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
-    )
-
-
-def _camera_profile(index: int, duration: float, action: str, mood: str) -> str:
-    text = f"{action} {mood}".lower()
-    if any(word in text for word in ("reveal", "discover", "realize", "twist", "surprise")):
-        return "reveal"
-    if any(word in text for word in ("run", "chase", "rush", "move", "walk", "drive", "escape")):
-        return "pan_right" if index % 2 else "pan_left"
-    if any(word in text for word in ("shock", "panic", "reaction", "confused", "angry", "excited")):
-        return "punch_in"
-    if any(word in text for word in ("look", "watch", "notice", "wait", "think")):
-        return "push_in"
-    profiles = ("push_in", "pan_right", "pull_out", "diagonal_left", "pan_left", "punch_in", "diagonal_right", "handheld")
-    return profiles[(index - 1) % len(profiles)]
-
-
 def make_clip(image: Path, duration: float, index: int, action: str = "", mood: str = "") -> Path:
     out = FRAMES / f"clip_{index:03d}.mp4"
     frames = max(6, round(duration * FPS))
     exact_duration = frames / FPS
     profile = _camera_profile(index, duration, action, mood)
     vf = _camera_filter(profile, frames)
-    print(f"[CAMERA] beat {index}: profile={profile}; duration={exact_duration:.2f}s")
+    print(f"[CAMERA] beat {index}: {camera_description(profile)} ({profile}); duration={exact_duration:.2f}s")
     try:
         run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", str(image), "-vf", vf, "-frames:v", str(frames), "-an", "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-video_track_timescale", "30000", str(out)])
     except subprocess.CalledProcessError as exc:
@@ -317,10 +247,10 @@ def main() -> None:
         "timing_policy": "narration_is_master_timeline",
         "duration_policy": "neural_narration_is_automatically_retimed_to_50_90_seconds_before_visual_assembly",
         "image_count_policy": "10_to_12_phrase_aligned_beats; durations follow narration segment word share; no fixed seconds per image",
-        "camera_policy": "story_aware_2d_camera_profiles",
+        "camera_policy": "smooth_story_aware_zoom_and_pan; every still receives a rendered moving camera shot",
         "master_narration_seconds": audio_duration,
         "master_narration_words": total_words,
-        "beats": [{"number": i, "narration_words": beat_word_counts[i-1], "target_duration_seconds": round(durations[i-1], 3), "clip_duration_seconds": round(actual_clip_durations[i-1], 3), "camera_profile": _camera_profile(i, durations[i-1], str(beats[i-1].get("action", "")), str(beats[i-1].get("mood", ""))), "image": beats[i-1]["image"]} for i in range(1, len(beats) + 1)],
+        "beats": [{"number": i, "narration_words": beat_word_counts[i-1], "target_duration_seconds": round(durations[i-1], 3), "clip_duration_seconds": round(actual_clip_durations[i-1], 3), "camera_profile": _camera_profile(i, durations[i-1], str(beats[i-1].get("action", "")), str(beats[i-1].get("mood", ""))), "camera_motion_description": camera_description(_camera_profile(i, durations[i-1], str(beats[i-1].get("action", "")), str(beats[i-1].get("mood", "")))), "image": beats[i-1]["image"]} for i in range(1, len(beats) + 1)],
         "visual_timeline_seconds": video_duration,
         "final_duration_seconds": final_duration,
     }
