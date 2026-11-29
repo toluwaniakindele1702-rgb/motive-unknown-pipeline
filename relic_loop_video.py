@@ -188,11 +188,15 @@ def _safe_moderation_retry_prompt(prompt: str, generic: bool = False) -> str:
     )
 
 def image_provider(prompt: str, refs=None) -> bytes:
-    """Prefer Raphael only when a saved session exists; otherwise use Cloudflare."""
+    """Try Raphael, Cloudflare with bounded retries, then Raphael once more."""
     raphael_enabled = os.getenv("RELIC_LOOP_USE_RAPHAEL", "1").lower() not in {"0", "false", "no"}
     session_path = os.getenv("RAPHAEL_STORAGE_STATE", "").strip()
     session_json = os.getenv("RAPHAEL_STORAGE_STATE_JSON", "").strip()
-    if raphael_enabled and (session_json or (session_path and Path(session_path).is_file())):
+    raphael_configured = bool(raphael_enabled and (
+        session_json or (session_path and Path(session_path).is_file())
+    ))
+    raphael_first_error = None
+    if raphael_configured:
         try:
             from raphael_browser import generate as raphael_generate
             blob = raphael_generate(prompt, refs)
@@ -201,28 +205,56 @@ def image_provider(prompt: str, refs=None) -> bytes:
                 return blob
             raise RuntimeError("Raphael image failed technical inspection")
         except Exception as exc:
-            print(f"[IMAGE PROVIDER] Raphael unavailable; falling back to Cloudflare: {type(exc).__name__}: {exc}")
+            raphael_first_error = exc
+            print(f"[IMAGE PROVIDER] Raphael first attempt failed; trying Cloudflare: {type(exc).__name__}: {exc}")
     else:
         print("[IMAGE PROVIDER] Raphael session not configured; using Cloudflare fallback")
+
+    cloudflare_error = None
     try:
-        blob = _cloudflare_image(prompt, refs)
-    except RuntimeError as exc:
-        message = str(exc).lower()
-        if "3030" not in message and "flagged" not in message:
-            raise
-        print("[IMAGE PROVIDER] Cloudflare flagged this prompt/reference combination; retrying a neutral reformulation without reference images")
         try:
-            blob = _cloudflare_image(_safe_moderation_retry_prompt(prompt), None)
-        except RuntimeError as retry_error:
-            retry_message = str(retry_error).lower()
-            if "3030" not in retry_message and "flagged" not in retry_message:
+            blob = _cloudflare_image(prompt, refs)
+        except RuntimeError as exc:
+            message = str(exc).lower()
+            if "3030" not in message and "flagged" not in message:
                 raise
-            print("[IMAGE PROVIDER] Beat-specific retry was also flagged; using a generic safe reaction frame for this beat")
-            blob = _cloudflare_image(_safe_moderation_retry_prompt(prompt, generic=True), None)
-    if not inspect_image(blob).valid:
-        raise RuntimeError("Cloudflare image failed technical inspection")
-    print("[IMAGE PROVIDER] Cloudflare generated an accepted image")
-    return blob
+            print("[IMAGE PROVIDER] Cloudflare flagged this prompt/reference combination; retrying a neutral reformulation without reference images")
+            try:
+                blob = _cloudflare_image(_safe_moderation_retry_prompt(prompt), None)
+            except RuntimeError as retry_error:
+                retry_message = str(retry_error).lower()
+                if "3030" not in retry_message and "flagged" not in retry_message:
+                    raise
+                print("[IMAGE PROVIDER] Beat-specific retry was also flagged; using a generic safe reaction frame for this beat")
+                blob = _cloudflare_image(_safe_moderation_retry_prompt(prompt, generic=True), None)
+        if not inspect_image(blob).valid:
+            raise RuntimeError("Cloudflare image failed technical inspection")
+        print("[IMAGE PROVIDER] Cloudflare generated an accepted image")
+        return blob
+    except Exception as exc:
+        cloudflare_error = exc
+        if not raphael_configured:
+            raise
+
+    # A transient website/browser failure or exhausted Cloudflare quota may
+    # affect only one provider attempt. Give the primary provider one fresh
+    # browser attempt before abandoning this dialogue frame.
+    try:
+        from raphael_browser import generate as raphael_generate
+        print("[IMAGE PROVIDER] Cloudflare failed; retrying primary Raphael provider once")
+        blob = raphael_generate(prompt, refs)
+        if inspect_image(blob).valid:
+            print("[IMAGE PROVIDER] Raphael retry generated an accepted image")
+            return blob
+        raise RuntimeError("Raphael retry image failed technical inspection")
+    except Exception as retry_error:
+        first = f"{type(raphael_first_error).__name__}: {raphael_first_error}" if raphael_first_error else "not attempted"
+        raise RuntimeError(
+            "Both image providers failed. "
+            f"Raphael first attempt: {first}; "
+            f"Cloudflare: {type(cloudflare_error).__name__}: {cloudflare_error}; "
+            f"Raphael retry: {type(retry_error).__name__}: {retry_error}"
+        ) from cloudflare_error
 
 def _estimated_word_timings(text: str, duration: float) -> list[dict]:
     """Build conservative caption timings when Edge TTS omits WordBoundary events."""
