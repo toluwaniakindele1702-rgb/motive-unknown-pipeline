@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks
 from creative_ai import QualityFeedback
-from relic_loop_media import write_word_level_captions
+from relic_loop_media import write_word_level_captions, _motion_expression
 
 def _dialogue_fixture():
     lines = [
@@ -149,6 +149,16 @@ class RelicLoopVideoTests(unittest.TestCase):
     def test_estimated_word_timings_reject_empty_or_invalid_audio(self):
         self.assertEqual(_estimated_word_timings("some words", 0), [])
         self.assertEqual(_estimated_word_timings("", 1.0), [])
+
+    def test_camera_motion_presets_follow_dialogue_shot_type(self):
+        speaker = _motion_expression(0, 60, "speaker_closeup")
+        reaction = _motion_expression(1, 60, "reaction_closeup")
+        over_shoulder = _motion_expression(2, 60, "over_shoulder")
+        two_shot = _motion_expression(3, 60, "two_shot")
+        self.assertEqual(speaker[0], "speaker_push_in")
+        self.assertEqual(reaction[0], "reaction_push_in")
+        self.assertEqual(over_shoulder[0], "over_shoulder_pan")
+        self.assertEqual(two_shot[0], "two_shot_reveal")
 
     def test_duration_rejects_zero(self):
         fake = type("P", (), {"stdout":"0"})()
