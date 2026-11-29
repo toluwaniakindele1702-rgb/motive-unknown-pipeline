@@ -79,8 +79,8 @@ class StoryQualityGateTests(unittest.TestCase):
     def test_failed_rewrite_keeps_best_existing_candidate(self):
         class FakeCompletions:
             def create(self, **kwargs):
-                payload = {"scores": {dimension: 8 for dimension in DIMENSIONS},
-                           "overall_score": 8, "issues": ["Could sharpen"], "rewrite_brief": "Tighten",
+                payload = {"scores": {dimension: 7 for dimension in DIMENSIONS},
+                           "overall_score": 7, "issues": ["Could sharpen"], "rewrite_brief": "Tighten",
                            "verdict": "revise"}
                 return SimpleNamespace(choices=[SimpleNamespace(
                     message=SimpleNamespace(content=json.dumps(payload))
