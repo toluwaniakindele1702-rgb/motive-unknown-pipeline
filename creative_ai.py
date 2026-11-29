@@ -113,7 +113,7 @@ DIALOGUE QUALITY — NON-NEGOTIABLE:
 STRUCTURE:
 - 180–215 spoken words, designed for approximately 50–90 seconds depending on delivery.
 - Usually 2 main speakers; a third only if that character adds a distinct comic function.
-- Approximately 14–24 dialogue turns. Vary line length naturally; most lines should be concise.
+- Exactly 14–24 dialogue turns. Vary line length naturally; most lines should be concise. Both principal speakers must each own at least four turns; a third character must have a clear comic purpose.
 - First line: instant hook.
 - Early exchange: establish the absurd premise and each character's attitude without explaining it.
 - Middle: at least three connected escalations or reversals, each producing a new laugh.
@@ -154,8 +154,8 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
     characters_raw = value.get("characters")
     if not title:
         raise ValueError("Creative AI story is missing a title")
-    if not isinstance(dialogue_raw, list) or not 10 <= len(dialogue_raw) <= 28:
-        raise ValueError("Dialogue sketch must contain 10–28 structured dialogue turns")
+    if not isinstance(dialogue_raw, list) or not 14 <= len(dialogue_raw) <= 24:
+        raise ValueError("Dialogue sketch must contain 14–24 structured dialogue turns")
     if not isinstance(characters_raw, list) or not 2 <= len(characters_raw) <= 3:
         raise ValueError("Dialogue sketch must define 2–3 consistent characters")
     characters = []
@@ -196,8 +196,16 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
     count = word_count(speech)
     if count < low or (high > 0 and count > high):
         raise ValueError(f"Dialogue contains {count} spoken words; required range is {low}–{high}")
-    if len({item["speaker"].lower() for item in dialogue}) < 2:
+    speaker_counts = {}
+    for item in dialogue:
+        key = item["speaker"].lower()
+        speaker_counts[key] = speaker_counts.get(key, 0) + 1
+    if len(speaker_counts) < 2:
         raise ValueError("Comedy dialogue must actively use at least two characters")
+    if sorted(speaker_counts.values(), reverse=True)[1] < 4:
+        raise ValueError("Both principal characters must each have at least four dialogue turns")
+    if any(character["name"].lower() not in speaker_counts for character in characters):
+        raise ValueError("Every described character must appear in the dialogue")
     protagonist = str(value.get("protagonist", "")).strip()
     if not protagonist or protagonist.lower() not in names:
         protagonist = characters[0]["name"]
@@ -236,7 +244,7 @@ Avoid repeating these recent premises:
 
 Before drafting, silently invent at least five distinct premise-and-hook pairs. Reject obvious, generic, low-stakes and predictable ideas. Select the premise with the strongest instantly understandable comic contradiction and richest potential for character-to-character exchanges. Do not reveal rejected ideas.
 
-Write the sketch as 10–28 alternating dialogue turns between 2–3 clearly differentiated characters. Aim for a fresh laugh beat every one or two lines. The first spoken line must already be funny and must drop the viewer directly into the absurd situation. No paragraph introductions, narrator, scene-setting prose, character biographies, greetings or slow setup. Keep each line concise and playable. Both principal characters must contribute witty lines, smart comebacks, absurd logic or escalating complications. Build at least three connected escalations, a memorable reversal, a callback and a final punchline. Every line must earn its place.
+Write the sketch as 14–24 alternating dialogue turns between 2–3 clearly differentiated characters. Aim for a fresh laugh beat every one or two lines. The first spoken line must already be funny and must drop the viewer directly into the absurd situation. No paragraph introductions, narrator, scene-setting prose, character biographies, greetings or slow setup. Keep each line concise and playable. Both principal characters must contribute witty lines, smart comebacks, absurd logic or escalating complications. Build at least three connected escalations, a memorable reversal, a callback and a final punchline. Every line must earn its place.
 
 Make the premise coherent: each new turn follows from what was just said or done. No random accidents or unrelated gags. Avoid repetitive question-answer patterns where one character only feeds the protagonist jokes. Do not explain jokes, announce that something is funny, or add a moral. Use original material; do not imitate or reuse known sample sketches. No Nigerian names or references.
 
@@ -347,7 +355,7 @@ def build_scene_continuity_directive(
     ]
     if prior_scene_state.strip():
         parts.append("CONTINUITY FROM PREVIOUS SCENE: " + prior_scene_state.strip())
-    parts.append("Depict only the current narration beat; preserve character identity, clothing, prop ownership/state, location and screen direction.")
+    parts.append("Depict the current dialogue turn and its named focus character; preserve every cast member's identity, clothing, prop ownership/state, location and screen direction.")
     return "\n".join(parts)
 
 
