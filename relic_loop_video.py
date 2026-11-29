@@ -484,6 +484,15 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         candidate_count=1
     )
     report["story"] = story
+    report["dialogue_direction"] = {
+        "format": "character_dialogue_comedy",
+        "turn_count": len(story["dialogue"]),
+        "characters": story["characters"],
+        "speaker_sequence": [turn["speaker"] for turn in story["dialogue"]],
+        "shot_sequence": [turn["shot"] for turn in story["dialogue"]],
+        "visuals_follow_each_speaker_turn": True,
+        "voice_track_text_is_dialogue_only": True,
+    }
     report["story_quality_reviews"] = story_reviews
     report["story_quality_summary"] = {
         "candidate_count": sum(1 for r in story_reviews if "candidate" in r),
@@ -496,26 +505,49 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     }
     report["stages"].append({"name": "creative_ai", "status": "completed"})
     report["stages"].append({"name": "story_quality_coaching", "status": "completed", "attempts": len(story_reviews), "advisory_only": True})
-    beats = split_story_into_scenes(story["narration"], count=10)
-    canonical = ("one consistent expressive 2D stickman with a large pale round head, bold oval eyes, black eyebrows, simple mouth, charcoal hoodie, dark cargo trousers and black-and-white high-top sneakers; same exact model and outfit in every frame")
+    dialogue_turns = story["dialogue"]
+    beats = [turn["line"] for turn in dialogue_turns]
+    character_locks = " | ".join(
+        f'{character["name"]}: {character["visual_description"]}'
+        for character in story["characters"]
+    )
     images: list[Path] = []
     previous_image: bytes | None = None
-    for index, beat in enumerate(beats, 1):
+    shot_descriptions = {
+        "speaker_closeup": "tight close-up on the CURRENT SPEAKER face and upper body; speaker centered and identifiable; eyeline toward off-camera listener",
+        "over_shoulder": "over-the-shoulder angle from listener toward CURRENT SPEAKER; clear speaker focus",
+        "two_shot": "medium two-character shot, both facing each other; preserve left/right screen positions",
+        "reaction_closeup": "tight close-up on the LISTENER, not the current speaker; capture the silent reaction that makes the line funny",
+        "wide_action": "wide vertical shot showing both characters and the specific physical action; preserve geography",
+    }
+    for index, turn in enumerate(dialogue_turns, 1):
+        speaker = turn["speaker"]
+        visual_beat = (
+            f'CURRENT SPEAKER: {speaker}. SPOKEN LINE: {turn["line"]}. '
+            f'DELIVERY: {turn["delivery"]}. VISIBLE ACTION: {turn["visual_action"]}. '
+            f'SHOT INTENT: {turn["shot"]}.'
+        )
+        shot_direction = shot_descriptions.get(turn["shot"], shot_descriptions["speaker_closeup"])
+        shot_direction += " Frame the intended speaker/listener for this exact turn. Maintain conversational eyeline and consistent screen direction."
         brief = create_visual_brief(
-            index, beat, canonical, story["setting"],
-            previous_scene_state=("Continue directly from the prior accepted frame. Preserve outfit, prop state, room layout, lighting direction and screen direction." if index > 1 else ""),
-            shot_direction="vertical 9:16 cinematic 2D cartoon action shot; vary wide, medium and close-up framing to match the beat",
+            index, visual_beat, character_locks, story["setting"],
+            previous_scene_state=(
+                "Continue the same conversation in the same room. Preserve every named character exact appearance, wardrobe, left/right position, furniture and prop state. Camera angle may change; set and identities must not."
+                if index > 1 else "Establish the room and both characters screen positions for a continuous conversation."
+            ),
+            shot_direction=f"vertical 9:16 cinematic 2D comedy coverage; {shot_direction}",
         )
         refs = [("previous_accepted_scene.png", previous_image, "image/png")] if previous_image else None
-        path = image_dir / f"scene_{index:02d}.png"
+        path = image_dir / f"dialogue_turn_{index:02d}.png"
         blob, meta = generate_scene_image(brief, image_provider, references=refs, output_path=path)
         previous_image = blob
         images.append(path)
         report.setdefault("image_generation", []).append({
-            "scene": index, "provider_attempts": meta["attempts"],
+            "scene": index, "speaker": speaker, "shot": turn["shot"],
+            "delivery": turn["delivery"], "provider_attempts": meta["attempts"],
             "dimensions": meta["final_inspection"],
         })
-        print(f"[VIDEO] image {index}/{len(beats)} complete")
+        print(f"[VIDEO] dialogue frame {index}/{len(dialogue_turns)} complete")
     report["stages"].append({"name": "image_generation", "status": "completed", "count": len(images)})
 
     audio_path = run_dir / "narration.wav"
