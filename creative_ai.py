@@ -258,88 +258,98 @@ def generate_story(
     feedback: QualityFeedback | None = None,
     recent_story_summaries: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Generate a complete story, retrying only when Groq truncates its completion.
+    """Generate a valid sketch with progressive token budgets and a model fallback.
 
-    Reasoning models can spend a substantial part of the completion budget on
-    internal reasoning. A 2,500-token cap can therefore be exhausted before the
-    JSON document is emitted, even though the requested story is modest.
-    Increase the budget progressively on truncation; this is independent of the
-    story's word-count rule (180–215 words).
+    Some Groq reasoning-model responses exhaust their completion budget before
+    emitting the JSON payload. Retry at larger budgets, then switch from a
+    configured 120B model to the smaller GPT-OSS 20B model rather than failing
+    the entire production run. Rate-limit retries are handled independently.
     """
     brief = brief or CreativeBrief()
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": build_user_prompt(brief, feedback, recent_story_summaries)},
     ]
-    last_error: Exception | None = None
-    for token_budget in (4096, 8192, 12288):
-        response = None
-        for rate_attempt in range(4):
-            try:
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    temperature=0.7,
-                    max_completion_tokens=token_budget,
-                    response_format={"type": "json_object"},
-                    reasoning_effort="low",
-                    include_reasoning=False,
-                )
-                break
-            except Exception as exc:
-                message = str(exc).lower()
-                is_rate_limit = getattr(exc, "status_code", None) == 429 or "rate limit" in message or "rate_limit_exceeded" in message
-                if is_rate_limit and rate_attempt < 3:
-                    # Groq supplies a short wait hint in some 429 responses.
-                    import re
-                    match = re.search(r"try again in ([0-9.]+)\s*(ms|s)", message)
-                    delay = float(match.group(1)) / (1000 if match and match.group(2) == "ms" else 1) if match else 2 ** rate_attempt
-                    delay = min(20.0, max(1.0, delay + 0.5))
-                    print(f"[CREATIVE AI] Groq rate limit; retrying in {delay:.1f}s ({rate_attempt + 1}/3)")
-                    time.sleep(delay)
-                    continue
-                if "max completion tokens" in message or "maximum completion tokens" in message or "length limit" in message:
-                    last_error = exc
-                    print(f"[CREATIVE AI] Groq hit its completion limit at {token_budget} tokens; retrying with a larger budget")
-                    break
-                raise
-        if response is None:
-            if last_error is not None:
-                continue
-            raise RuntimeError("Creative AI could not complete a Groq request after rate-limit retries")
+    primary_model = (model or "").strip() or "openai/gpt-oss-20b"
+    model_chain = [primary_model]
+    fallback_model = "openai/gpt-oss-20b"
+    if primary_model != fallback_model:
+        model_chain.append(fallback_model)
 
-        choice = response.choices[0]
-        finish_reason = str(getattr(choice, "finish_reason", "") or "").lower()
-        content = choice.message.content or ""
-        if finish_reason in {"length", "max_tokens"}:
-            last_error = ValueError(f"Groq truncated the story at {token_budget} completion tokens")
-            print(f"[CREATIVE AI] Story response was truncated at {token_budget} tokens; retrying with a larger budget")
-            continue
-        if not content.strip():
-            raise ValueError(
-                "Creative AI returned empty content "
-                f"(finish_reason={finish_reason or 'unknown'}, model={model})."
-            )
-        try:
-            return validate_story(parse_json_object(content), brief)
-        except (ValueError, json.JSONDecodeError) as exc:
-            # An incomplete JSON document is another common symptom of a cut-off
-            # completion. Do not mask genuine schema/length errors from a complete reply.
-            incomplete = any(term in str(exc).lower() for term in (
-                "no json object", "unterminated", "expecting value", "expecting ',' delimiter",
-                "expecting property name", "end of",
-            ))
-            if incomplete:
-                last_error = exc
-                print(f"[CREATIVE AI] Groq returned incomplete JSON at {token_budget} tokens; retrying")
+    last_error: Exception | None = None
+    for active_model in model_chain:
+        for token_budget in (4096, 8192, 12288):
+            response = None
+            for rate_attempt in range(4):
+                try:
+                    response = client.chat.completions.create(
+                        model=active_model,
+                        messages=messages,
+                        temperature=0.7,
+                        max_completion_tokens=token_budget,
+                        response_format={"type": "json_object"},
+                        reasoning_effort="low",
+                        include_reasoning=False,
+                    )
+                    break
+                except Exception as exc:
+                    message = str(exc).lower()
+                    is_rate_limit = (getattr(exc, "status_code", None) == 429
+                                     or "rate limit" in message
+                                     or "rate_limit_exceeded" in message)
+                    if is_rate_limit and rate_attempt < 3:
+                        match = re.search(r"try again in ([0-9.]+)\\s*(ms|s)", message)
+                        delay = (float(match.group(1)) / (1000 if match.group(2) == "ms" else 1)
+                                 if match else 2 ** rate_attempt)
+                        delay = min(20.0, max(1.0, delay + 0.5))
+                        print(f"[CREATIVE AI] Groq rate limit; retrying in {delay:.1f}s ({rate_attempt + 1}/3)")
+                        time.sleep(delay)
+                        continue
+                    if "max completion tokens" in message or "maximum completion tokens" in message or "length limit" in message:
+                        last_error = exc
+                        print(f"[CREATIVE AI] {active_model} rejected the {token_budget}-token completion budget; moving to retry")
+                        break
+                    raise
+            if response is None:
+                if last_error is not None:
+                    continue
+                raise RuntimeError("Creative AI could not complete a Groq request after rate-limit retries")
+
+            choice = response.choices[0]
+            finish_reason = str(getattr(choice, "finish_reason", "") or "").lower()
+            content = choice.message.content or ""
+            if finish_reason in {"length", "max_tokens"}:
+                last_error = ValueError(
+                    f"{active_model} truncated the story at {token_budget} completion tokens"
+                )
+                print(f"[CREATIVE AI] {active_model} truncated at {token_budget} tokens; increasing budget")
                 continue
-            raise
+            if not content.strip():
+                last_error = ValueError(
+                    "Creative AI returned empty content "
+                    f"(finish_reason={finish_reason or 'unknown'}, model={active_model})."
+                )
+                print(f"[CREATIVE AI] {last_error}")
+                continue
+            try:
+                return validate_story(parse_json_object(content), brief)
+            except (ValueError, json.JSONDecodeError) as exc:
+                incomplete = any(term in str(exc).lower() for term in (
+                    "no json object", "unterminated", "expecting value", "expecting ',' delimiter",
+                    "expecting property name", "end of",
+                ))
+                if incomplete:
+                    last_error = exc
+                    print(f"[CREATIVE AI] {active_model} returned incomplete JSON at {token_budget} tokens; retrying")
+                    continue
+                raise
+        if active_model != model_chain[-1]:
+            print(f"[CREATIVE AI] Primary model {active_model} exhausted its completion retries; falling back to {fallback_model}")
 
     raise RuntimeError(
-        "Creative AI could not obtain a complete story after increasing Groq's "
-        f"completion budget to 12288 tokens: {last_error}"
+        "Creative AI could not obtain a complete valid sketch. "
+        f"Tried {', '.join(model_chain)} with completion budgets up to 12288 tokens: {last_error}"
     )
-
 
 def build_scene_continuity_directive(
     protagonist_description: str,
