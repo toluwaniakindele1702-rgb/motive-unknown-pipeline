@@ -84,6 +84,24 @@ class CreativeAITests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "valid speaker"):
             validate_story(value)
 
+    def test_prunes_unused_optional_third_character(self):
+        value = dialogue_fixture()
+        value["characters"].append({
+            "name": "Oliver",
+            "visual_description": "round-headed stickman in a green coat",
+            "personality": "overly formal",
+        })
+        story = validate_story(value)
+        self.assertEqual([c["name"] for c in story["characters"]], ["Milo", "Nora"])
+        self.assertEqual(story["supporting_characters"], ["Nora"])
+
+    def test_rejects_sketch_when_only_one_character_speaks(self):
+        value = dialogue_fixture()
+        for turn in value["dialogue"]:
+            turn["speaker"] = "Milo"
+        with self.assertRaisesRegex(ValueError, "at least two characters"):
+            validate_story(value)
+
     def test_rejects_underlength_dialogue(self):
         value = dialogue_fixture()
         value["dialogue"] = value["dialogue"][:14]
