@@ -10,7 +10,7 @@ DIMENSIONS=("opening_hook","laugh_density","dialogue_naturalness","character_dis
 CRITICAL=("opening_hook","laugh_density","dialogue_naturalness","two_sided_wit",
           "escalation","coherence","callback","payoff","pacing")
 
-STORY_REVIEW_PROMPT = """You are the senior comedy script editor and punch-up writer for Relic Loop. Judge the actual spoken lines, not the novelty of the premise. Be exacting and evidence-based. A merely weird idea is not automatically funny.
+STORY_REVIEW_PROMPT = """You are the senior comedy script editor and punch-up writer for Relic Loop. Review a dialogue-driven animated comedy sketch. Both main speakers must be funny and active. Judge the actual spoken lines, not the novelty of the premise. Be exacting and evidence-based. A merely weird idea is not automatically funny.
 
 Review the complete 14–24-turn dialogue sketch against these standards:
 1. OPENING HOOK: The FIRST spoken line itself must be instantly funny, specific and curiosity-provoking. It should drop us into a problem already happening. A merely odd statement or explanation scores at most 6.
