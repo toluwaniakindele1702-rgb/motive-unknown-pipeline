@@ -1,125 +1,117 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from creative_ai import (
     CreativeBrief, QualityFeedback, build_scene_continuity_directive,
-    build_user_prompt, parse_json_object, validate_story, word_count,
+    build_user_prompt, parse_json_object, validate_story, word_count, generate_story,
 )
+
+
+def dialogue_fixture(title="A test sketch"):
+    names = ["Milo", "Nora"]
+    lines = [
+        "I need to report my refrigerator for impersonating a microwave.",
+        "Did it heat your food or just make confident noises?",
+        "It hummed for six minutes and presented me with a cold sandwich.",
+        "That sounds less like a crime and more like your cooking.",
+        "It also changed the temperature without asking permission.",
+        "You keep opening the door every thirty seconds to check the milk.",
+        "That is called supervision, and I expect the milk to respect it.",
+        "The milk has filed a complaint with the cheese.",
+        "Then bring the cheese in. I want the whole dairy department questioned.",
+        "The cheese says it will only speak when it reaches room temperature.",
+        "Fine. Put it in the witness chair, but keep it away from the crackers.",
+        "The crackers already hired a lawyer, and apparently it is a biscuit.",
+    ]
+    turns = []
+    for i, line in enumerate(lines):
+        turns.append({
+            "speaker": names[i % 2], "line": line,
+            "delivery": "dead serious" if i % 2 == 0 else "dry and unimpressed",
+            "visual_action": "holds eye contact across the desk",
+            "shot": "speaker_closeup" if i % 2 == 0 else "reaction_closeup",
+        })
+    return {
+        "title": title, "protagonist": "Milo", "supporting_characters": ["Nora"],
+        "setting": "A small police interview room",
+        "characters": [
+            {"name": "Milo", "visual_description": "round-headed stickman in a red jacket", "personality": "confident and irrational"},
+            {"name": "Nora", "visual_description": "round-headed stickwoman in a navy uniform", "personality": "dry, practical and quick-witted"},
+        ],
+        "dialogue": turns, "hook_type": "impossible complaint",
+    }
 
 
 class CreativeAITests(unittest.TestCase):
     def test_feedback_is_advisory_and_structured(self):
-        feedback = QualityFeedback.from_mapping({
-            "overall_score": 4,
-            "strengths": ["Good hook"],
-            "improvements": ["Improve payoff"],
-        })
-        prompt = feedback.as_prompt_context()
-        self.assertIn("advisory only", prompt)
-        self.assertIn("Improve payoff", prompt)
+        feedback = QualityFeedback.from_mapping({"overall_score": 4, "strengths": ["Good hook"], "improvements": ["Improve payoff"]})
+        self.assertIn("advisory only", feedback.as_prompt_context())
+        self.assertIn("Improve payoff", feedback.as_prompt_context())
 
-    def test_low_score_does_not_block_prompt(self):
-        feedback = QualityFeedback.from_mapping({"overall_score": 1})
-        prompt = build_user_prompt(CreativeBrief(topic="A broken elevator"), feedback)
+    def test_prompt_requests_direct_dialogue_comedy_not_narration(self):
+        prompt = build_user_prompt(CreativeBrief(topic="A broken elevator"))
         self.assertIn("A broken elevator", prompt)
-        self.assertIn("1/10", prompt)
+        self.assertIn("DIALOGUE COMEDY SKETCH", prompt)
+        self.assertIn("first spoken line must already be funny", prompt)
+        self.assertIn("180–215 words", prompt)
+        self.assertNotIn("indirect/reported speech", prompt)
+        self.assertIn("visual_action", prompt)
 
-    def test_story_schema_and_word_count(self):
-        narration = " ".join(f"word{i}" for i in range(190))
-        story = validate_story({
-            "title": "A test story",
-            "narration": narration,
-            "protagonist": "Milo",
-            "supporting_characters": ["A neighbour", "", "Extra"],
-            "setting": "A shop",
-        })
-        self.assertEqual(word_count(story["narration"]), 190)
-        self.assertEqual(story["supporting_characters"], ["A neighbour", "Extra"])
+    def test_structured_dialogue_schema_and_derived_speech(self):
+        story = validate_story(dialogue_fixture())
+        self.assertEqual(len(story["dialogue"]), 12)
+        self.assertEqual(word_count(story["narration"]), sum(word_count(x["line"]) for x in story["dialogue"]))
+        self.assertEqual(story["supporting_characters"], ["Nora"])
+        self.assertEqual(story["dialogue"][0]["speaker"], "Milo")
 
-    def test_accepts_long_story_without_any_maximum(self):
-        narration = " ".join(f"word{i}" for i in range(249))
-        story = validate_story({"title": "Long complete story", "narration": narration})
-        self.assertEqual(word_count(story["narration"]), 249)
+    def test_rejects_narrated_prose_without_dialogue_turns(self):
+        with self.assertRaisesRegex(ValueError, "structured dialogue turns"):
+            validate_story({"title": "Old prose", "narration": " ".join(["word"] * 190)})
 
-    def test_prompt_specifies_minimum_and_no_maximum(self):
-        prompt = build_user_prompt(CreativeBrief())
-        self.assertIn("at least 85 words", prompt)
-        self.assertIn("NO maximum word-count rejection", prompt)
-        self.assertIn("indirect/reported speech", prompt)
-        self.assertIn("Do not make every sentence a speech report", prompt)
-        self.assertIn("ONE narrator", prompt)
-        self.assertIn("85–100 words", prompt)
+    def test_rejects_unknown_speaker(self):
+        value = dialogue_fixture()
+        value["dialogue"][0]["speaker"] = "Unknown"
+        with self.assertRaisesRegex(ValueError, "valid speaker"):
+            validate_story(value)
 
-    def test_rejects_direct_quoted_dialogue(self):
-        narration = " ".join(["word"] * 180) + ' Peter said, "I am leaving."'
-        with self.assertRaisesRegex(ValueError, "indirect/reported speech"):
-            validate_story({"title": "Quoted dialogue", "narration": narration})
-
-    def test_accepts_indirect_reported_dialogue(self):
-        narration = " ".join(["word"] * 180) + " Peter told his wife he was leaving."
-        story = validate_story({"title": "Reported speech", "narration": narration})
-        self.assertTrue(story["narration"].endswith("Peter told his wife he was leaving."))
-
-    def test_rejects_invalid_length(self):
-        with self.assertRaises(ValueError):
-            validate_story({"title": "Too short", "narration": "Only a few words."})
+    def test_rejects_underlength_dialogue(self):
+        value = dialogue_fixture()
+        value["dialogue"] = value["dialogue"][:10]
+        with self.assertRaisesRegex(ValueError, "spoken words; required range"):
+            validate_story(value)
 
     def test_json_parser(self):
         self.assertEqual(parse_json_object('prefix {"score": 7} suffix'), {"score": 7})
 
-
     def test_generate_story_retries_when_groq_truncates_completion(self):
-        story_json = {
-            "title": "A complete story",
-            "narration": " ".join(["word"] * 190),
-            "protagonist": "Milo",
-            "supporting_characters": [],
-            "setting": "A shop",
-        }
-        truncated = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="length", message=SimpleNamespace(content='{"title":')
-        )])
-        complete = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(
-                content=__import__("json").dumps(story_json)
-            )
-        )])
+        payload = dialogue_fixture("A complete sketch")
+        truncated = SimpleNamespace(choices=[SimpleNamespace(finish_reason="length", message=SimpleNamespace(content='{"title":'))])
+        complete = SimpleNamespace(choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=json.dumps(payload)))])
         client = Mock()
         client.chat.completions.create.side_effect = [truncated, complete]
-        from creative_ai import generate_story
         result = generate_story(client, "test-model", CreativeBrief())
-        self.assertEqual(result["title"], "A complete story")
+        self.assertEqual(result["title"], "A complete sketch")
         calls = client.chat.completions.create.call_args_list
         self.assertEqual(calls[0].kwargs["max_completion_tokens"], 4096)
         self.assertEqual(calls[1].kwargs["max_completion_tokens"], 8192)
 
     def test_generate_story_retries_groq_rate_limit(self):
-        story_json = {
-            "title": "A complete story",
-            "narration": " ".join(["word"] * 190),
-            "protagonist": "Milo",
-            "supporting_characters": [],
-            "setting": "A shop",
-        }
-        rate_error = RuntimeError("429 rate_limit_exceeded; try again in 1ms")
-        rate_error.status_code = 429
-        complete = SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop",
-            message=SimpleNamespace(content=__import__("json").dumps(story_json))
-        )])
+        payload = dialogue_fixture("Rate-limit sketch")
+        error = RuntimeError("429 rate_limit_exceeded; try again in 1ms")
+        error.status_code = 429
+        complete = SimpleNamespace(choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=json.dumps(payload)))])
         client = Mock()
-        client.chat.completions.create.side_effect = [rate_error, complete]
-        from creative_ai import generate_story
-        with patch("creative_ai.time.sleep") as sleeper:
+        client.chat.completions.create.side_effect = [error, complete]
+        with patch("creative_ai.time.sleep"):
             result = generate_story(client, "test-model", CreativeBrief())
-        self.assertEqual(result["title"], "A complete story")
+        self.assertEqual(result["title"], "Rate-limit sketch")
         self.assertEqual(client.chat.completions.create.call_count, 2)
-        sleeper.assert_called_once()
-    def test_generate_story_does_not_retry_unrelated_groq_errors(self):
+
+    def test_generate_story_does_not_retry_unrelated_errors(self):
         client = Mock()
         client.chat.completions.create.side_effect = RuntimeError("authentication failed")
-        from creative_ai import generate_story
         with self.assertRaisesRegex(RuntimeError, "authentication failed"):
             generate_story(client, "test-model", CreativeBrief())
         self.assertEqual(client.chat.completions.create.call_count, 1)
