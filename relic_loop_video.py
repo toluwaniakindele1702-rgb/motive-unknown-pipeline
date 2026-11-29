@@ -58,27 +58,36 @@ def split_story_into_scenes(narration: str, count: int = 10) -> list[str]:
                 start = end
             return [beat for beat in beats if beat]
     target_count = max(5, min(MAX_SCENES, count, len(sentences)))
-    groups: list[list[str]] = []
-    current: list[str] = []
-    current_words = 0
-    remaining_words = sum(len(x.split()) for x in sentences)
-    remaining_groups = target_count
-    for sentence in sentences:
-        sentence_words = len(sentence.split())
-        target_words = max(1, remaining_words / max(1, remaining_groups))
-        if current and len(groups) < target_count - 1 and current_words >= target_words:
-            groups.append(current)
-            remaining_groups -= 1
-            current = []
-            current_words = 0
-            remaining_words -= sum(len(x.split()) for x in groups[-1])
-        current.append(sentence)
-        current_words += sentence_words
-    if current:
-        groups.append(current)
-    beats = [" ".join(group) for group in groups if group]
-    if len(beats) < 5:
-        raise ValueError("Could not form enough meaningful sentence-level visual beats")
+    # Partition the ordered sentences into exactly target_count non-empty groups.
+    # The former rolling-threshold loop could consume too many sentences in an
+    # early group and leave fewer than five groups, even when five+ sentences
+    # were available. Reserve at least one sentence for every remaining group.
+    beats: list[str] = []
+    sentence_index = 0
+    for group_index in range(target_count):
+        groups_left = target_count - group_index
+        sentences_left = len(sentences) - sentence_index
+        if groups_left == 1:
+            end_index = len(sentences)
+        else:
+            remaining_word_count = sum(len(x.split()) for x in sentences[sentence_index:])
+            target_words = remaining_word_count / groups_left
+            end_index = sentence_index
+            group_words = 0
+            max_end = len(sentences) - (groups_left - 1)
+            while end_index < max_end:
+                next_words = len(sentences[end_index].split())
+                if end_index > sentence_index and group_words >= target_words:
+                    break
+                group_words += next_words
+                end_index += 1
+                if group_words >= target_words:
+                    break
+            end_index = max(sentence_index + 1, min(end_index, max_end))
+        beats.append(" ".join(sentences[sentence_index:end_index]))
+        sentence_index = end_index
+    if len(beats) != target_count or any(not beat.strip() for beat in beats):
+        raise ValueError("Could not partition narration into non-empty visual beats")
     return beats
 
 def _cloudflare_image(prompt: str, refs: list[tuple[str, bytes, str]] | None = None) -> bytes:
