@@ -45,7 +45,7 @@ class RelicLoopVideoTests(unittest.TestCase):
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 1)
-        self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 0))
+        self.assertEqual(generate.call_args_list[0].args[2].target_words, (85, 0))
 
     def test_direct_dialogue_story_is_retried_with_reported_speech_feedback(self):
         valid = {"title": "A Story", "narration": " ".join(["word"] * 190) + " Peter told his wife he could not go.",
@@ -62,11 +62,11 @@ class RelicLoopVideoTests(unittest.TestCase):
         valid = {"title": "A Story", "narration": " ".join(["word"] * 190),
                  "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
         with patch("relic_loop_video.generate_story",
-                   side_effect=[ValueError("Story has 170 words; minimum is 180"), valid]) as generate:
+                   side_effect=[ValueError("Story has 70 words; minimum is 85"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 2)
-        self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 0))
+        self.assertEqual(generate.call_args_list[0].args[2].target_words, (85, 0))
 
 
     def test_word_level_captions_are_sidecar_and_not_burned_in(self):
