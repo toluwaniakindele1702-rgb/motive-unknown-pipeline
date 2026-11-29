@@ -112,7 +112,7 @@ DIALOGUE QUALITY — NON-NEGOTIABLE:
 
 STRUCTURE:
 - 180–215 spoken words, designed for approximately 50–90 seconds depending on delivery.
-- Usually 2 main speakers; a third only if that character adds a distinct comic function.
+- Usually 2 main speakers; a third only if that character adds a distinct comic function and has spoken lines. Include no silent extra cast members.
 - Exactly 14–24 dialogue turns. Vary line length naturally; most lines should be concise. Both principal speakers must each own at least four turns; a third character must have a clear comic purpose.
 - First line: instant hook.
 - Early exchange: establish the absurd premise and each character's attitude without explaining it.
@@ -203,10 +203,17 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         raise ValueError("Comedy dialogue must actively use at least two characters")
     if sorted(speaker_counts.values(), reverse=True)[1] < 4:
         raise ValueError("Both principal characters must each have at least four dialogue turns")
-    if any(character["name"].lower() not in speaker_counts for character in characters):
-        raise ValueError("Every described character must appear in the dialogue")
+
+    # LLMs sometimes describe an optional third character who never receives
+    # a line. Treat the spoken cast as authoritative and prune that unused
+    # extra instead of rejecting an otherwise complete two-person sketch.
+    active_names = set(speaker_counts)
+    characters = [character for character in characters
+                  if character["name"].lower() in active_names]
+    if len(characters) < 2:
+        raise ValueError("At least two described characters must actively speak")
     protagonist = str(value.get("protagonist", "")).strip()
-    if not protagonist or protagonist.lower() not in names:
+    if not protagonist or protagonist.lower() not in active_names:
         protagonist = characters[0]["name"]
     supporting = [x["name"] for x in characters if x["name"].lower() != protagonist.lower()]
     return {
