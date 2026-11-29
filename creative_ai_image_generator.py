@@ -92,7 +92,7 @@ STORY-CRITICAL PROPS: {props}
 COMPOSITION: {brief.shot_direction.strip()}. Vertical portrait 9:16. One dominant focal action,
 clear foreground/midground/background separation, expressive face and body language, intentional
 camera angle, readable lighting, clean edges, balanced negative space, phone-screen legibility.
-Keep the protagonist fully visible unless a close-up is required by the beat. Maintain continuity
+Frame the exact active speaker for speaker_closeup/over_shoulder shots; for reaction_closeup, frame the listener's reaction instead. Keep all recurring characters on-model even when only one is in frame. Maintain continuity
 of object ownership, prop state, clothing, location, lighting direction and screen direction.
 ZERO TEXT: no captions, typography, words, letters, numbers, symbols, speech bubbles, logos,
 watermarks, labels, readable signs or interface elements anywhere.
