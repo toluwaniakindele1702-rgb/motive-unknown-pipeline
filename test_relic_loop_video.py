@@ -5,6 +5,31 @@ from relic_loop_video import split_story_into_scenes, _duration, _safe_moderatio
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions
 
+def _dialogue_fixture():
+    lines = [
+        "I need to report my refrigerator for impersonating a microwave.",
+        "Did it heat your food or just make confident noises?",
+        "It hummed for six minutes and presented me with a cold sandwich.",
+        "That sounds less like a crime and more like your cooking.",
+        "It also changed the temperature without asking permission.",
+        "You keep opening the door every thirty seconds to check the milk.",
+        "That is called supervision, and I expect the milk to respect it.",
+        "The milk has filed a complaint with the cheese.",
+        "Then bring the cheese in. I want the whole dairy department questioned.",
+        "The cheese says it will only speak when it reaches room temperature.",
+        "Fine. Put it in the witness chair, but keep it away from the crackers.",
+        "The crackers already hired a lawyer, and apparently it is a biscuit.",
+    ]
+    turns = [{"speaker": "Milo" if i % 2 == 0 else "Nora", "line": line,
+              "delivery": "dead serious", "visual_action": "holds eye contact across desk",
+              "shot": "speaker_closeup" if i % 2 == 0 else "reaction_closeup"}
+             for i, line in enumerate(lines)]
+    return {"title": "A test sketch", "protagonist": "Milo", "supporting_characters": ["Nora"],
+            "setting": "A police interview room",
+            "characters": [{"name": "Milo", "visual_description": "Milo in a red jacket", "personality": "confident"},
+                           {"name": "Nora", "visual_description": "Nora in a navy uniform", "personality": "dry"}],
+            "dialogue": turns, "narration": " ".join(lines)}
+
 class RelicLoopVideoTests(unittest.TestCase):
     def test_qwen_text_chunks_respect_api_limit_and_preserve_all_words(self):
         text = " ".join([f"sentence{i}." for i in range(150)])
@@ -66,37 +91,32 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertIn("everyday situation", generic)
         self.assertNotIn("Milo drops his lunchbox", generic)
 
-    def test_long_story_is_accepted_without_maximum(self):
-        valid = {"title": "A Story", "narration": " ".join(["word"] * 249),
-                 "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
+    def test_structured_dialogue_sketch_is_accepted_with_50_to_90_second_brief(self):
+        valid = _dialogue_fixture()
         with patch("relic_loop_video.generate_story", return_value=valid) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 1)
-        self.assertEqual(generate.call_args_list[0].args[2].target_words, (85, 0))
+        brief = generate.call_args_list[0].args[2]
+        self.assertEqual(brief.target_words, (180, 215))
+        self.assertEqual(brief.duration_seconds, (50, 90))
 
-    def test_direct_dialogue_story_is_retried_with_reported_speech_feedback(self):
-        valid = {"title": "A Story", "narration": " ".join(["word"] * 190) + " Peter told his wife he could not go.",
-                 "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
-        with patch("relic_loop_video.generate_story",
-                   side_effect=[ValueError("Story must use indirect/reported speech; do not write quoted dialogue"), valid]) as generate:
+    def test_invalid_dialogue_schema_is_retried_with_specific_format_feedback(self):
+        valid = _dialogue_fixture()
+        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue sketch must contain 10–28 structured dialogue turns"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 2)
         retry_feedback = generate.call_args_list[1].args[3]
-        self.assertTrue(any("CRITICAL FORMAT RETRY" in note for note in retry_feedback.story_notes))
+        self.assertTrue(any("FORMAT REPAIR" in note for note in retry_feedback.story_notes))
 
-    def test_underlength_story_is_retried(self):
-        valid = {"title": "A Story", "narration": " ".join(["word"] * 190),
-                 "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
-        with patch("relic_loop_video.generate_story",
-                   side_effect=[ValueError("Story has 70 words; minimum is 85"), valid]) as generate:
+    def test_underlength_dialogue_is_retried(self):
+        valid = _dialogue_fixture()
+        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue contains 70 spoken words; required range is 180–215"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 2)
-        self.assertEqual(generate.call_args_list[0].args[2].target_words, (85, 0))
-
-
+        self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 215))
     def test_word_level_captions_are_sidecar_and_not_burned_in(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
