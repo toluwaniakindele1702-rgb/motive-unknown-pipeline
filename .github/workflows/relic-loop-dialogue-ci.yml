@@ -1,0 +1,57 @@
+name: Relic Loop dialogue pipeline tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "creative_ai.py"
+      - "creative_ai_image_generator.py"
+      - "relic_loop_video.py"
+      - "relic_loop_media.py"
+      - "story_quality_gate.py"
+      - "quality_ai.py"
+      - "test_creative_ai.py"
+      - "test_creative_ai_image_generator.py"
+      - "test_relic_loop_video.py"
+      - "test_story_quality_gate.py"
+      - "test_quality_ai.py"
+      - ".github/workflows/relic-loop-dialogue-ci.yml"
+  pull_request:
+    paths:
+      - "creative_ai.py"
+      - "creative_ai_image_generator.py"
+      - "relic_loop_video.py"
+      - "relic_loop_media.py"
+      - "story_quality_gate.py"
+      - "quality_ai.py"
+      - "test_creative_ai.py"
+      - "test_creative_ai_image_generator.py"
+      - "test_relic_loop_video.py"
+      - "test_story_quality_gate.py"
+      - "test_quality_ai.py"
+      - ".github/workflows/relic-loop-dialogue-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install offline test dependencies
+        run: python -m pip install 'Pillow>=11,<13' 'requests>=2.32,<3'
+      - name: Compile changed pipeline modules
+        run: python -m py_compile creative_ai.py creative_ai_image_generator.py relic_loop_video.py relic_loop_media.py story_quality_gate.py quality_ai.py
+      - name: Run dialogue and media regression tests
+        run: python -m unittest -v test_story_quality_gate.py test_relic_loop_video.py test_creative_ai.py test_creative_ai_image_generator.py test_quality_ai.py
+      - name: Run offline component self-tests
+        run: |
+          python creative_ai.py --self-test
+          python story_quality_gate.py
