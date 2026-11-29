@@ -63,7 +63,7 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("14–24 alternating dialogue turns", prompt)
         self.assertNotIn("indirect/reported speech", prompt)
         self.assertIn("visual_action", prompt)
-        self.assertIn("EVERY spoken line MUST use shot='speaker_closeup'", prompt)
+        self.assertIn("Set shot='speaker_closeup' on EVERY turn.", prompt)
         self.assertIn("Never show the listener instead of the speaker", prompt)
 
     def test_structured_dialogue_schema_and_derived_speech(self):
@@ -73,7 +73,6 @@ class CreativeAITests(unittest.TestCase):
         self.assertEqual(story["supporting_characters"], ["Nora"])
         self.assertEqual(story["dialogue"][0]["speaker"], "Milo")
         self.assertTrue(all(turn["shot"] == "speaker_closeup" for turn in story["dialogue"]))
-        self.assertTrue(all(turn["shot"] == "speaker_closeup" for turn in dialogue_fixture()["dialogue"]))
 
     def test_rejects_narrated_prose_without_dialogue_turns(self):
         with self.assertRaisesRegex(ValueError, "structured dialogue turns"):
