@@ -11,7 +11,7 @@ Evaluate: hook strength (first spoken line itself is funny and instantly intrigu
 A strong script starts in the middle of an absurd interaction with no greeting, biography or explanatory paragraph. Every line must land a joke, reveal character, create a funny image, sharpen conflict, deliver a comeback, heighten the premise or set up a payoff. Reject long speeches, generic banter, repetitive question-answer exchanges, passive supporting characters, repeated versions of the same joke, random accidents, narrator explanations, weak hooks and stories where the ending is the only funny part. The premise must be absurd but the dialogue logic must remain coherent. Both main speakers must actively contribute. The last line should be a strong reversal, callback or button.
 
 Review the supplied structured dialogue, character descriptions and hook. Do not ask for a narrator or indirect/reported speech. Do not recommend turning the dialogue into a prose paragraph. Return JSON only: {"scores":{"opening_hook":number,"laugh_density":number,"dialogue_naturalness":number,"character_distinction":number,"two_sided_wit":number,"escalation":number,"coherence":number,"originality":number,"visual_playability":number,"callback":number,"payoff":number,"pacing":number},"overall_score":number,"issues":["..."],"rewrite_brief":"...","verdict":"revise|ready"}.
-If hook_strength, laugh_density, dialogue_naturalness, two_sided_wit, escalation, coherence, visual_playability, payoff or pacing is below 7, verdict revise. A weak first line or passive second character requires revise regardless of average. Review is advisory only; production must proceed after bounded rewrite attempts."""
+If opening_hook, laugh_density, dialogue_naturalness, character_distinction, two_sided_wit, escalation, coherence, visual_playability, payoff or pacing is below 7, verdict revise. A weak first line or passive second character requires revise regardless of average. Review is advisory only; production must proceed after bounded rewrite attempts."""
 DIMENSIONS=("opening_hook","laugh_density","dialogue_naturalness","character_distinction","two_sided_wit","escalation","coherence","originality","visual_playability","callback","payoff","pacing")
 
 def _parse(raw: str)->dict:
@@ -43,7 +43,7 @@ def review_story(client:Any, model:str, story:dict)->dict:
     if isinstance(issues,str): issues=[issues]
     issues=[str(x).strip() for x in issues if str(x).strip()][:8] if isinstance(issues,list) else []
     brief=str(data.get("rewrite_brief","")).strip()
-    critical=[normalized[k] for k in ("opening_hook","open_loop","escalation","mid_story_rehook","originality","voiceover_naturalness","pacing","payoff")]
+    critical=[normalized[k] for k in ("opening_hook","laugh_density","dialogue_naturalness","character_distinction","two_sided_wit","escalation","coherence","visual_playability","payoff","pacing")]
     verdict="revise" if any(x is None or x<7 for x in critical) or data.get("verdict")=="revise" else "ready"
     return {"scores":normalized,"overall_score":round(overall,1) if overall is not None else None,"issues":issues,"rewrite_brief":brief,"verdict":verdict}
 
