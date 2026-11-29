@@ -64,7 +64,7 @@ class CreativeAITests(unittest.TestCase):
         self.assertNotIn("indirect/reported speech", prompt)
         self.assertIn("visual_action", prompt)
         self.assertIn("Set shot='speaker_closeup' on EVERY turn.", prompt)
-        self.assertIn("Never show the listener instead of the speaker", prompt)
+        self.assertIn("Do not generate listener reaction shots or shared two-shots", prompt)
 
     def test_structured_dialogue_schema_and_derived_speech(self):
         story = validate_story(dialogue_fixture())
