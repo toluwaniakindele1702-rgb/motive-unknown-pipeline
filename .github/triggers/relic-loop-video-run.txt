@@ -46,3 +46,5 @@ Preview run requested 2026-11-29: validate NVIDIA Magpie TTS primary narration, 
 Qwen fallback + male narrator validation requested 2026-11-29. Verify offline tests, Magpie male Jason primary, Qwen3-TTS male Ryan fallback, Edge male Andrew final fallback. Preview only; no public publishing.
 
 2026-11-29 Groq TPM failure fix: bounded 429 retry with provider wait hint; reduce story gate to one candidate and one rewrite. Preview only; validate next run before enabling publish.
+
+2026-11-29 follow-up: align Creative AI truncation test with 4096/8192 budgets and add mocked Groq HTTP 429 retry regression test. Run complete offline checks before any production credentials are used.
