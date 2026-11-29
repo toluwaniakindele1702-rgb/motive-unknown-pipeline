@@ -483,7 +483,8 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         return _generate_valid_story(client, creative_model, topic,
             QualityFeedback.from_mapping(coaching), recent_story_summaries)
     story, story_reviews, coached_feedback = run_story_gate(
-        client, quality_model, draft_story, feedback, max_rewrites=2
+        client, quality_model, draft_story, feedback, max_rewrites=1,
+        candidate_count=1
     )
     report["story"] = story
     report["story_quality_reviews"] = story_reviews
