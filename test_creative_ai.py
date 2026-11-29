@@ -60,12 +60,13 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("DIALOGUE COMEDY SKETCH", prompt)
         self.assertIn("first spoken line must already be funny", prompt)
         self.assertIn("180–215 words", prompt)
+        self.assertIn("14–24 alternating dialogue turns", prompt)
         self.assertNotIn("indirect/reported speech", prompt)
         self.assertIn("visual_action", prompt)
 
     def test_structured_dialogue_schema_and_derived_speech(self):
         story = validate_story(dialogue_fixture())
-        self.assertEqual(len(story["dialogue"]), 12)
+        self.assertEqual(len(story["dialogue"]), len(dialogue_fixture()["dialogue"]))
         self.assertEqual(word_count(story["narration"]), sum(word_count(x["line"]) for x in story["dialogue"]))
         self.assertEqual(story["supporting_characters"], ["Nora"])
         self.assertEqual(story["dialogue"][0]["speaker"], "Milo")
@@ -82,7 +83,7 @@ class CreativeAITests(unittest.TestCase):
 
     def test_rejects_underlength_dialogue(self):
         value = dialogue_fixture()
-        value["dialogue"] = value["dialogue"][:10]
+        value["dialogue"] = value["dialogue"][:14]
         with self.assertRaisesRegex(ValueError, "spoken words; required range"):
             validate_story(value)
 
