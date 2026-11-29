@@ -258,7 +258,7 @@ def _synthesize_qwen_audio(text: str, target: Path, api_key: str) -> tuple[str, 
                 frames = [first.readframes(first.getnframes())]
             for part_path in temp_paths[1:]:
                 with wave.open(str(part_path), "rb") as part:
-                    if part.getparams()[:4] != params[:4]:
+                    if part.getparams()[:3] != params[:3] or part.getparams()[4:] != params[4:]:
                         raise RuntimeError("Qwen returned incompatible WAV formats across narration chunks.")
                     frames.append(part.readframes(part.getnframes()))
             with wave.open(str(target), "wb") as output:
