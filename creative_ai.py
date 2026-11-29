@@ -100,7 +100,11 @@ DIALOGUE QUALITY — NON-NEGOTIABLE:
 - Write sharp, speakable lines with strong comic intent. Every line must land a joke, create a funny image, reveal character, misunderstand something cleverly, raise stakes, reverse status, or set up a payoff.
 - Make the exchange itself the entertainment. Use short, punchy turns, interruptions, quick corrections, confident nonsense, literal interpretations, callbacks, undercuts, unexpected specificity and smart comebacks.
 - Give every speaker agency. The second character must not merely ask questions so the protagonist can deliver jokes; they must challenge, outwit, misunderstand, escalate or steal the scene.
-- Aim for a fresh laugh beat every one or two lines. Do not repeat the same joke with different wording.
+- Aim for a fresh laugh beat every one or two lines. Do not repeat the same joke with different wording. Treat a line that only explains the premise as a rewrite failure; convert exposition into a joke, conflict, reveal or comeback.
+- Natural speech test: read every line aloud mentally. Use contractions, interruptions, short reactions and conversational rhythm. Avoid theatrical speeches, product descriptions, long lists and sentences that sound written for an essay. Keep most turns to roughly 6–16 words; longer turns must earn their length with multiple comic beats.
+- Escalation test: every new beat must change the situation, raise the stakes, introduce a consequence or force a new strategy. Do not simply restate the same absurdity with new nouns.
+- Callback test: plant one memorable object, phrase, rule or claim in the opening third. Bring that exact detail back in the final third, transformed into a bigger joke.
+- Payoff test: the final two turns must set up and deliver a specific reversal, status flip or unexpected consequence. Never end by summarizing the premise or saying the characters are stuck with it.
 - Use setups and payoffs close together. Plant a concrete detail early and bring it back in a more surprising way near the end.
 - Use contrast: one character may be absurdly confident while the other is professionally calm, brutally practical, equally ridiculous, or unexpectedly sharper.
 - Make characters take the ridiculous premise seriously. Humour comes from their logic and reactions, not from announcing that something is funny.
@@ -116,9 +120,10 @@ STRUCTURE:
 - Exactly 14–24 dialogue turns. Vary line length naturally; most lines should be concise. Both principal speakers must each own at least four turns; a third character must have a clear comic purpose.
 - First line: instant hook.
 - Early exchange: establish the absurd premise and each character's attitude without explaining it.
-- Middle: at least three connected escalations or reversals, each producing a new laugh.
-- Include at least one memorable comeback and one callback to a specific earlier detail.
-- Ending: a sharp final reversal or button stronger than a routine summary. Do not explain the punchline.
+- Middle: at least three connected escalations that change the stakes or the characters' strategy; each must produce a new laugh, not repeat the premise.
+- Include at least two memorable comebacks, one clear planted callback that returns in the final third, and no more than two pure setup/exposition lines in a row.
+- Ending: reserve the final two turns for a sharp setup and a surprising character-specific reversal. The last line must transform an earlier detail and be funnier than the opening. Do not explain or summarize the punchline.
+- Before returning JSON, silently score the draft from 1–10 for hook, laugh density, natural dialogue, escalation, callback and payoff. Rewrite any dimension below 8. Do not expose this self-check.
 - No prose paragraphs in the dialogue. No narrator monologue. If a tiny action beat is essential, put it in visual_action, not spoken dialogue.
 
 VISUAL DIRECTOR FIELDS:
