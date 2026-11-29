@@ -122,7 +122,7 @@ STRUCTURE:
 - No prose paragraphs in the dialogue. No narrator monologue. If a tiny action beat is essential, put it in visual_action, not spoken dialogue.
 
 VISUAL DIRECTOR FIELDS:
-For every dialogue turn, supply speaker (exact character name), line (only spoken words; no speaker label, quotation marks or stage directions), delivery (concise performance direction), visual_action (one specific visible action or facial reaction), and shot (one of speaker_closeup, over_shoulder, two_shot, reaction_closeup, wide_action). Use speaker_closeup for most spoken lines; reaction_closeup only when the listener's silent reaction is the joke. For reaction_closeup, visual_action must describe the LISTENER, not the current speaker. Use two_shot/wide_action sparingly.
+For EVERY dialogue turn, supply speaker (exact character name), line (only spoken words; no speaker label, quotation marks or stage directions), delivery (concise performance direction), visual_action (one specific visible action or facial expression by the CURRENT SPEAKER), and shot. EVERY spoken line MUST use shot='speaker_closeup'. The camera cuts to the person whose name is speaking, frames that character alone in a clear medium close-up or tight close-up, then performs a visible smooth push-in/zoom during that line. When the next character speaks, cut to that new speaker and repeat. Never show the listener instead of the speaker during a spoken line; no reaction shots, over-the-shoulder shots or two-shots during dialogue. Keep both characters' screen direction and room continuity consistent across these alternating speaker close-ups.
 The characters array must give each character a stable, distinctive visual_description, including wardrobe and distinguishing features, reusable in every frame. Keep identity consistent.
 
 Return ONLY valid JSON with exactly these keys:
@@ -186,8 +186,7 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
             "line": line,
             "delivery": str(item.get("delivery", "natural conversational delivery")).strip()[:180],
             "visual_action": str(item.get("visual_action", "holds a readable expression while speaking")).strip()[:300],
-            "shot": str(item.get("shot", "speaker_closeup")).strip()
-                    if str(item.get("shot", "speaker_closeup")).strip() in allowed_shots else "speaker_closeup",
+            "shot": "speaker_closeup",  # Every spoken line cuts to and zooms on its current speaker.
         })
     if len(dialogue) != len(dialogue_raw) or len(dialogue) < 10:
         raise ValueError("Every dialogue turn must have a valid speaker, spoken line, and visual direction")
@@ -248,7 +247,7 @@ Write the sketch as 14–24 alternating dialogue turns between 2–3 clearly dif
 
 Make the premise coherent: each new turn follows from what was just said or done. No random accidents or unrelated gags. Avoid repetitive question-answer patterns where one character only feeds the protagonist jokes. Do not explain jokes, announce that something is funny, or add a moral. Use original material; do not imitate or reuse known sample sketches. No Nigerian names or references.
 
-For every turn provide speaker, line, delivery, visual_action and shot. Keep visual_action filmable in one still frame. Use shot values speaker_closeup, over_shoulder, two_shot, reaction_closeup or wide_action. If shot is reaction_closeup, visual_action must describe the listener's reaction. The characters array must give stable visual descriptions, wardrobe and distinguishing features. Every dialogue speaker must exactly match a character name. Dialogue lines contain only spoken words, without names, quotation marks, parentheses or stage directions.
+For every turn provide speaker, line, delivery, visual_action and shot. Set shot='speaker_closeup' on EVERY turn. The frame must show the CURRENT SPEAKER, not the listener: cut to Mike when Mike speaks, then cut to Jude when Jude speaks, repeating for every line. Use a clear isolated close-up and a smooth visible zoom-in on that speaker during the line. Do not generate listener reaction shots or shared two-shots during spoken dialogue. Keep visual_action filmable in one still frame. The characters array must give stable visual descriptions, wardrobe and distinguishing features. Every dialogue speaker must exactly match a character name. Dialogue lines contain only spoken words, without names, quotation marks, parentheses or stage directions.
 
 Return only the exact JSON schema required in the system message. The narration field is not requested; the pipeline derives the speech track from dialogue. Do not include extra keys."""
 
