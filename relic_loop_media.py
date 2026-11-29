@@ -30,20 +30,28 @@ def _run(command: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
     return result
 
 
-def _motion_expression(index: int, frames: int) -> tuple[str, str, str, str]:
-    """Return a gentle, alternating motion preset and its FFmpeg expressions."""
+def _motion_expression(index: int, frames: int, shot_type: str = "speaker_closeup") -> tuple[str, str, str, str]:
+    """Choose camera motion that supports the dialogue coverage shot."""
     t = f"on/{max(1, frames - 1)}"
+    if shot_type == "speaker_closeup":
+        return ("speaker_push_in", f"1.07+0.09*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
+    if shot_type == "reaction_closeup":
+        return ("reaction_push_in", f"1.05+0.08*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
+    if shot_type == "over_shoulder":
+        direction = "0.18+0.62*" if index % 2 == 0 else "0.82-0.62*"
+        return ("over_shoulder_pan", "1.12", f"(iw-iw/zoom)*({direction}{t})", "(ih-ih/zoom)/2")
+    if shot_type == "two_shot":
+        return ("two_shot_reveal", f"1.12-0.04*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2")
+    if shot_type == "wide_action":
+        return ("wide_action_reveal", f"1.10-0.04*{t}", f"(iw-iw/zoom)*(0.25+0.30*{t})", f"(ih-ih/zoom)*(0.62-0.24*{t})")
     presets = [
         ("gentle_push_in", f"1+0.11*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"),
         ("gentle_pull_out", f"1.14-0.10*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"),
         ("pan_left_to_right", "1.14", f"(iw-iw/zoom)*(0.16+0.68*{t})", "(ih-ih/zoom)/2"),
         ("pan_right_to_left", "1.14", f"(iw-iw/zoom)*(0.84-0.68*{t})", "(ih-ih/zoom)/2"),
-        ("diagonal_reveal", f"1.08+0.08*{t}",
-         f"(iw-iw/zoom)*(0.30+0.35*{t})",
-         f"(ih-ih/zoom)*(0.66-0.32*{t})"),
+        ("diagonal_reveal", f"1.08+0.08*{t}", f"(iw-iw/zoom)*(0.30+0.35*{t})", f"(ih-ih/zoom)*(0.66-0.32*{t})"),
     ]
     return presets[index % len(presets)]
-
 
 def render_motion_video(
     images: Sequence[Path],
@@ -52,10 +60,13 @@ def render_motion_video(
     width: int = 576,
     height: int = 1024,
     fps: int = 30,
+    shot_types: Sequence[str] | None = None,
 ) -> list[dict]:
     """Render each still as a real moving clip, then concatenate the clips."""
     if not images or len(images) != len(durations):
         raise ValueError("Camera motion requires matching non-empty image and duration lists")
+    if shot_types is not None and len(shot_types) != len(images):
+        raise ValueError("Camera motion shot types must match the image count")
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required for local camera motion rendering")
@@ -74,7 +85,7 @@ def render_motion_video(
     for index, (image, seconds) in enumerate(zip(images, durations)):
         seconds = max(0.25, float(seconds))
         frames = frame_counts[index]
-        name, zoom, x_expr, y_expr = _motion_expression(index, frames)
+        name, zoom, x_expr, y_expr = _motion_expression(index, frames, shot_types[index] if shot_types else "speaker_closeup")
         clip = clip_dir / f"scene_{index + 1:02d}.mp4"
         # Supersampling before zoompan reduces integer-pixel stepping. The
         # viewport is always cropped to the target aspect ratio before motion.
