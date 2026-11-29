@@ -16,8 +16,8 @@ from typing import Any, Mapping, Sequence
 class CreativeBrief:
     topic: str = ""
     hook_style: str = ""
-    duration_seconds: tuple[int, int] = (50, 90)
-    target_words: tuple[int, int] = (180, 0)
+    duration_seconds: tuple[int, int] = (30, 40)
+    target_words: tuple[int, int] = (85, 0)
     protagonist: str = "one expressive 2D stickman"
     visual_style: str = (
         "consistent expressive 2D stickman cartoon; pale round head, simple "
@@ -106,7 +106,7 @@ CRITICAL NARRATION FORMAT — FOLLOW EXACTLY:
 - No character voice acting, alternating speakers, stage directions or camera instructions. The production system uses one continuous narrator track.
 - Keep character identities, props and locations consistent. Safe for a broad audience.
 
-Create one complete comedy for a 50–90 second Short. Enforce only the minimum of 180 narration words; there is NO maximum word-count rejection. For pacing, aim for roughly 180–215 words and only go longer when the story genuinely needs it. Never pad or cut off a complete story to satisfy a word ceiling. Prioritise laugh density and natural spoken narration over plot complexity. The story must sound like a funny person telling a friend what happened, not a script for actors.
+Create one complete comedy for a 30–40 second Short. Enforce only the minimum of 85 narration words; there is NO maximum word-count rejection. Aim for roughly 85–100 words, with concise, laugh-dense narration that fits the time limit naturally. Never pad or cut off a complete story to satisfy a word ceiling. Prioritise laugh density and natural spoken narration over plot complexity. The story must sound like a funny person telling a friend what happened, not a script for actors.
 
 Return ONLY valid JSON with exactly these keys:
 {"title":"...","narration":"...","protagonist":"...","supporting_characters":["..."],"setting":"..."}
@@ -167,7 +167,7 @@ def build_user_prompt(
 
 Topic or seed: {topic}
 Voiceover duration: {low_seconds}-{high_seconds} seconds.
-Narration length: at least {low_words} words, with NO maximum word-count rejection. Aim for roughly 180–215 words for a 50–90 second Short; only go longer when the story genuinely needs it. Do not pad or cut off a complete story to meet a ceiling.
+Narration length: at least {low_words} words, with NO maximum word-count rejection. Aim for roughly 85–100 words for a 30–40 second Short; keep it concise and laugh-dense. Do not pad or cut off a complete story to meet a ceiling.
 Protagonist: {brief.protagonist}
 Visual identity to preserve: {brief.visual_style}
 
