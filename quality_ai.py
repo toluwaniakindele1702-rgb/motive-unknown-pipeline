@@ -15,7 +15,8 @@ from typing import Any, Mapping, Sequence
 
 
 DIMENSIONS = (
-    "hook", "story_coherence", "pacing", "comedic_payoff",
+    "hook", "laugh_density", "dialogue_naturalness", "character_distinction",
+    "two_sided_wit", "story_coherence", "pacing", "comedic_payoff",
     "originality", "visual_clarity", "visual_continuity",
     "audio_clarity", "technical_polish",
 )
@@ -109,20 +110,27 @@ def _deterministic_checks(payload: Mapping[str, Any], config: ReviewConfig) -> t
     observations: list[str] = []
     recommendations: list[str] = []
 
+    dialogue = payload.get("dialogue")
+    dialogue_lines = [
+        str(turn.get("line", "")).strip()
+        for turn in dialogue
+        if isinstance(turn, Mapping) and str(turn.get("line", "")).strip()
+    ] if isinstance(dialogue, list) else []
     narration = str(payload.get("narration") or payload.get("transcript") or "").strip()
-    if narration:
-        count = _word_count(narration)
+    speech_text = "\n".join(dialogue_lines) if dialogue_lines else narration
+    if speech_text:
+        count = _word_count(speech_text)
         dimensions["story_coherence"]["evidence"].append(
-            f"Narration contains {count} words; configured target is "
+            f"Spoken dialogue/narration contains {count} words; configured target is "
             f"{config.min_story_words}-{config.max_story_words}."
         )
         dimensions["story_coherence"]["status"] = "assessed"
         if config.min_story_words <= count <= config.max_story_words:
-            observations.append("Narration length is within the configured target.")
+            observations.append("Spoken dialogue/narration length is within the configured target.")
             dimensions["story_coherence"]["score"] = 7.0
         else:
             recommendations.append(
-                f"Review narration length ({count} words) against the "
+                f"Review spoken dialogue/narration length ({count} words) against the "
                 f"{config.min_story_words}-{config.max_story_words}-word target."
             )
             dimensions["story_coherence"]["score"] = 5.0
@@ -203,7 +211,7 @@ def build_evaluator_prompt(payload: Mapping[str, Any], deterministic_observation
     allowed = {
         key: payload.get(key)
         for key in (
-            "title", "narration", "transcript", "dialogue", "characters", "duration_seconds", "scenes",
+            "title", "narration", "transcript", "dialogue", "characters", "dialogue_direction", "duration_seconds", "scenes",
             "image_descriptions", "image_inspections", "visual_observations",
             "continuity_issues", "clarity_issues", "audio_observations",
             "audio_clarity_issues", "audio_pacing_issues", "audio_technical_issues",
