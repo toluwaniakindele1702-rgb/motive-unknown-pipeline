@@ -438,7 +438,7 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             return story
         except ValueError as exc:
             message = str(exc)
-            format_error = any(term in message.lower() for term in ("dialogue sketch", "dialogue turn", "consistent characters", "visual descriptions", "visual direction", "at least two characters", "spoken words; required range"))
+            format_error = any(term in message.lower() for term in ("dialogue sketch", "dialogue turn", "consistent characters", "visual descriptions", "visual direction", "at least two characters", "principal characters", "every described character", "spoken words; required range"))
             too_short = "words; minimum is" in message
             if not (format_error or too_short):
                 raise
