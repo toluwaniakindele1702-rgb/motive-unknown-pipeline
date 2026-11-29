@@ -44,3 +44,5 @@ Preview run requested 2026-11-28: validate more natural indirect-speech style, s
 Preview run requested 2026-11-29: validate NVIDIA Magpie TTS primary narration, 85-word minimum / 30-40 second story format, once-daily schedule, and offline regression suite. Preview artifact only; do not publish publicly.
 
 Qwen fallback + male narrator validation requested 2026-11-29. Verify offline tests, Magpie male Jason primary, Qwen3-TTS male Ryan fallback, Edge male Andrew final fallback. Preview only; no public publishing.
+
+2026-11-29 Groq TPM failure fix: bounded 429 retry with provider wait hint; reduce story gate to one candidate and one rewrite. Preview only; validate next run before enabling publish.
