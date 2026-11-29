@@ -7,6 +7,7 @@ feedback as advisory context. Quality feedback never acts as a production gate.
 from __future__ import annotations
 
 import json
+import time
 import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
@@ -201,26 +202,41 @@ def generate_story(
         {"role": "user", "content": build_user_prompt(brief, feedback, recent_story_summaries)},
     ]
     last_error: Exception | None = None
-    for token_budget in (8192, 16384, 32768):
-        try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=0.7,
-                max_completion_tokens=token_budget,
-                response_format={"type": "json_object"},
-                reasoning_effort="low",
-                include_reasoning=False,
-            )
-        except Exception as exc:
-            message = str(exc).lower()
-            # Retry only explicit completion-budget/length failures. Authentication,
-            # rate-limit and unrelated API errors should remain visible immediately.
-            if "max completion tokens" in message or "maximum completion tokens" in message or "length limit" in message:
-                last_error = exc
-                print(f"[CREATIVE AI] Groq hit its completion limit at {token_budget} tokens; retrying with a larger budget")
+    for token_budget in (4096, 8192, 12288):
+        response = None
+        for rate_attempt in range(4):
+            try:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=0.7,
+                    max_completion_tokens=token_budget,
+                    response_format={"type": "json_object"},
+                    reasoning_effort="low",
+                    include_reasoning=False,
+                )
+                break
+            except Exception as exc:
+                message = str(exc).lower()
+                is_rate_limit = getattr(exc, "status_code", None) == 429 or "rate limit" in message or "rate_limit_exceeded" in message
+                if is_rate_limit and rate_attempt < 3:
+                    # Groq supplies a short wait hint in some 429 responses.
+                    import re
+                    match = re.search(r"try again in ([0-9.]+)\s*(ms|s)", message)
+                    delay = float(match.group(1)) / (1000 if match and match.group(2) == "ms" else 1) if match else 2 ** rate_attempt
+                    delay = min(20.0, max(1.0, delay + 0.5))
+                    print(f"[CREATIVE AI] Groq rate limit; retrying in {delay:.1f}s ({rate_attempt + 1}/3)")
+                    time.sleep(delay)
+                    continue
+                if "max completion tokens" in message or "maximum completion tokens" in message or "length limit" in message:
+                    last_error = exc
+                    print(f"[CREATIVE AI] Groq hit its completion limit at {token_budget} tokens; retrying with a larger budget")
+                    break
+                raise
+        if response is None:
+            if last_error is not None:
                 continue
-            raise
+            raise RuntimeError("Creative AI could not complete a Groq request after rate-limit retries")
 
         choice = response.choices[0]
         finish_reason = str(getattr(choice, "finish_reason", "") or "").lower()
