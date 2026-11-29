@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from creative_ai import (
     CreativeBrief, QualityFeedback, build_scene_continuity_directive,
@@ -94,6 +94,28 @@ class CreativeAITests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["max_completion_tokens"], 4096)
         self.assertEqual(calls[1].kwargs["max_completion_tokens"], 8192)
 
+    def test_generate_story_retries_groq_rate_limit(self):
+        story_json = {
+            "title": "A complete story",
+            "narration": " ".join(["word"] * 190),
+            "protagonist": "Milo",
+            "supporting_characters": [],
+            "setting": "A shop",
+        }
+        rate_error = RuntimeError("429 rate_limit_exceeded; try again in 1ms")
+        rate_error.status_code = 429
+        complete = SimpleNamespace(choices=[SimpleNamespace(
+            finish_reason="stop",
+            message=SimpleNamespace(content=__import__("json").dumps(story_json))
+        )])
+        client = Mock()
+        client.chat.completions.create.side_effect = [rate_error, complete]
+        from creative_ai import generate_story
+        with patch("creative_ai.time.sleep") as sleeper:
+            result = generate_story(client, "test-model", CreativeBrief())
+        self.assertEqual(result["title"], "A complete story")
+        self.assertEqual(client.chat.completions.create.call_count, 2)
+        sleeper.assert_called_once()
     def test_generate_story_does_not_retry_unrelated_groq_errors(self):
         client = Mock()
         client.chat.completions.create.side_effect = RuntimeError("authentication failed")
