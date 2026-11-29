@@ -83,8 +83,7 @@ WARDROBE LOCK (MANDATORY): Reproduce the exact clothing stated in the canonical 
 Never alter head shape, face, eye spacing, body proportions, outline weight, clothing or identity.
 VISUAL STYLE LOCK: {brief.visual_style.strip()}. Character, props and environment must all be
 illustrated in the same coherent 2D cartoon language. No realistic/photo background and no 3D.
-EXACT NARRATION MOMENT: {brief.narration_beat.strip()}
-CURRENT DIALOGUE TURN: {brief.narration_beat.strip()}
+EXACT DIALOGUE MOMENT: {brief.narration_beat.strip()}
 COMPOSITION PRIORITY: Identify CURRENT SPEAKER, LISTENER, FOCUS CHARACTER and SHOT INTENT from the dialogue-turn fields above. For speaker_closeup, the current speaker must be the unmistakable focal character. For over_shoulder, keep the current speaker in focus and use the listener only as foreground context. For two_shot, show both named characters with stable screen positions. For reaction_closeup, focus on the named listener while the current speaker remains off-camera. Show the stated visible action; do not invent events or swap who is speaking.
 SETTING: {brief.setting.strip()}
 CONTINUITY STATE: {prior}
