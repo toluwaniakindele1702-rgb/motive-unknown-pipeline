@@ -117,7 +117,13 @@ they fit the new story. A low score is not a reason to refuse, abort or return
 no story. Never decide whether a production run should be cancelled or uploaded.
 
 Return ONLY valid JSON with exactly these keys:
-{"title":"...","narration":"...","protagonist":"...","supporting_characters":["..."],"setting":"..."}
+{"title":"...","narration":"...","protagonist":"...","supporting_characters":["..."],"setting":"...","characters":[{"name":"...","gender":"male|female","role":"...","voice_style":"..."}],"script":[{"type":"narration|dialogue","speaker":"Narrator or exact character name","text":"one spoken line"}]}
+CAST AND PERFORMANCE RULES:
+- Declare every speaking character exactly once in characters, including gender and a short distinct voice_style (for example calm/deep, bright/quick, dry/deadpan). Use only male or female for TTS voice selection.
+- The narrator is separate from the cast and is used only for genuine narration, not to read character dialogue.
+- Write the entire spoken story in script order. Use short, natural, actor-performable dialogue turns; alternate speakers where story logic supports it.
+- Every dialogue script segment must name a character present in characters. Narration segments must use speaker Narrator.
+- narration must equal all script text joined in order, so word count and captions remain auditable. No line may be omitted or repeated.
 No markdown, scene list, image prompts or extra keys."""
 
 
@@ -145,6 +151,8 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         "protagonist": str(value.get("protagonist", "")).strip() or "The stickman",
         "supporting_characters": value.get("supporting_characters", []),
         "setting": str(value.get("setting", "")).strip() or "Everyday location",
+        "characters": value.get("characters", []),
+        "script": value.get("script", []),
     }
     if not story["title"]:
         raise ValueError("Creative AI story is missing a title")
@@ -156,6 +164,39 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
     if not isinstance(supporting, list):
         supporting = []
     story["supporting_characters"] = [str(x).strip() for x in supporting if str(x).strip()][:2]
+    characters = story["characters"] if isinstance(story["characters"], list) else []
+    clean_cast = []
+    for item in characters[:3]:
+        if not isinstance(item, Mapping):
+            continue
+        name = str(item.get("name", "")).strip()
+        gender = str(item.get("gender", "")).strip().lower()
+        if name and gender in {"male", "female"}:
+            clean_cast.append({"name": name, "gender": gender,
+                               "role": str(item.get("role", "")).strip()[:120],
+                               "voice_style": str(item.get("voice_style", "")).strip()[:100]})
+    script = story["script"] if isinstance(story["script"], list) else []
+    clean_script = []
+    for item in script[:80]:
+        if not isinstance(item, Mapping):
+            continue
+        kind = str(item.get("type", "")).strip().lower()
+        speaker = str(item.get("speaker", "")).strip()
+        text = " ".join(str(item.get("text", "")).split())
+        if kind in {"narration", "dialogue"} and speaker and text:
+            if kind == "narration":
+                speaker = "Narrator"
+            elif speaker not in {c["name"] for c in clean_cast}:
+                raise ValueError(f"Dialogue speaker {speaker!r} is missing from the declared cast")
+            clean_script.append({"type": kind, "speaker": speaker, "text": text})
+    if clean_script:
+        combined = " ".join(x["text"] for x in clean_script)
+        if re.sub(r"\\s+", " ", combined).strip() != story["narration"]:
+            raise ValueError("Structured script text must exactly match narration in spoken order")
+        if not clean_cast and any(x["type"] == "dialogue" for x in clean_script):
+            raise ValueError("Dialogue requires a declared character cast with gender")
+    story["characters"] = clean_cast
+    story["script"] = clean_script
     return story
 
 
