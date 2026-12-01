@@ -177,7 +177,8 @@ def build_storyboard(script: list[dict], count: int = 10) -> list[dict]:
         result.append({"text": " ".join(x["text"] for x in group),
                        "speaker": speakers[-1] if speakers else "Narrator",
                        "speaker_type": "dialogue" if speakers else "narration",
-                       "speakers": list(dict.fromkeys(speakers))})
+                       "speakers": list(dict.fromkeys(speakers)),
+                       "turn_indices": [script.index(x) for x in group]})
     return result
 
 async def _synthesize_voice(story: dict, target: Path) -> tuple[dict, list[dict], list[dict]]:
@@ -241,12 +242,20 @@ def _duration(path: Path) -> float:
     return value
 
 def _assemble(images: list[Path], beats: list[str], narration_audio: Path,
-              output: Path, word_cues: list[dict], storyboard: list[dict] | None = None):
+              output: Path, word_cues: list[dict], storyboard: list[dict] | None = None,
+              turn_cues: list[dict] | None = None):
     """Render video with clean audio; export word-level captions as a separate SRT track."""
     duration = _duration(narration_audio)
     counts = [max(1, len(x.split())) for x in beats]
     total = sum(counts)
     durations = [duration * n / total for n in counts]
+    if storyboard and turn_cues:
+        exact = []
+        for scene in storyboard:
+            selected = [turn_cues[i] for i in scene.get("turn_indices", []) if i < len(turn_cues)]
+            exact.append(sum(max(0.0, item["end"] - item["start"]) for item in selected))
+        if len(exact) == len(images) and all(x > 0 for x in exact):
+            durations = exact
     motion_video = output.parent / "motion_video.mp4"
     motion_report = render_motion_video(images, durations, motion_video, WIDTH, HEIGHT, fps=30,
                                         camera_plan=storyboard)
@@ -292,7 +301,10 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             story["hook_style"] = hook_style
             return story
         except ValueError as exc:
-            if "words; expected" not in str(exc):
+            if not any(marker in str(exc) for marker in (
+                "words; expected", "Structured script", "Dialogue speaker",
+                "declared cast", "at least two named characters", "at least two declared characters"
+            )):
                 raise
             last_error = exc
             print(f"[CREATIVE AI] Draft outside {target_words[0]}-{target_words[1]} words; requesting a tighter rewrite")
@@ -397,7 +409,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["dialogue_timing"] = turn_cues
     report["stages"].append({"name": "voice_generation", "status": "completed", "speaker_count": len(voice_used), "turn_count": len(turn_cues), "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
     video_path = run_dir / "relic_loop_video.mp4"
-    actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues, storyboard)
+    actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues, storyboard, turn_cues)
     report["storyboard"] = storyboard
     report["camera_motion"] = motion_report
     report["sound_effects"] = sfx_report
