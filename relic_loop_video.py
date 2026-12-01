@@ -365,7 +365,11 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     if not storyboard:
         storyboard = [{"text": x, "speaker": "Narrator", "speaker_type": "narration", "speakers": []} for x in split_story_into_scenes(story["narration"], count=10)]
     beats = [x["text"] for x in storyboard]
-    canonical = ("one consistent expressive 2D stickman with a large pale round head, bold oval eyes, black eyebrows, simple mouth, charcoal hoodie, dark cargo trousers and black-and-white high-top sneakers; same exact model and outfit in every frame")
+    cast_visuals = "; ".join(
+        f"{character['name']}: {character.get('visual_description') or character.get('role') or 'distinctive consistent outfit and facial features'}"
+        for character in story.get("characters", [])
+    )
+    canonical = ("Consistent expressive 2D stickman cast, large pale round heads, bold readable eyes and mouths, clean bold outlines, illustrated environments, no photorealism or 3D. Preserve these exact separate character identities and outfits in every frame: " + cast_visuals)
     images: list[Path] = []
     previous_image: bytes | None = None
     first_image: bytes | None = None
