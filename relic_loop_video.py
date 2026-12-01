@@ -153,8 +153,8 @@ def image_provider(prompt: str, refs=None) -> bytes:
     return blob
 
 VOICE_BY_GENDER = {
-    "male": ("en-US-BrianNeural", "en-US-AndrewNeural"),
-    "female": ("en-US-AvaNeural", "en-US-JennyNeural"),
+    "male": ("en-US-BrianNeural", "en-US-ChristopherNeural", "en-US-EricNeural"),
+    "female": ("en-US-AvaNeural", "en-US-JennyNeural", "en-US-AriaNeural"),
 }
 NARRATOR_VOICE = os.getenv("RELIC_LOOP_NARRATOR_VOICE", "en-US-AndrewNeural")
 
