@@ -31,8 +31,13 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertNotIn("Milo drops his lunchbox", generic)
 
     def test_overlength_story_is_retried_without_loosening_word_limit(self):
-        valid = {"title": "A Story", "narration": " ".join(["word"] * 190),
-                 "protagonist": "Milo", "supporting_characters": [], "setting": "A shop"}
+        first = " ".join(["Milo"] * 95)
+        second = " ".join(["Jade"] * 95)
+        valid = {"title": "A Story", "narration": first + " " + second,
+                 "protagonist": "Milo", "supporting_characters": ["Jade"], "setting": "A shop",
+                 "characters": [{"name": "Milo", "gender": "male"}, {"name": "Jade", "gender": "female"}],
+                 "script": [{"type": "dialogue", "speaker": "Milo", "text": first},
+                            {"type": "dialogue", "speaker": "Jade", "text": second}]}
         with patch("relic_loop_video.generate_story",
                    side_effect=[ValueError("Story has 221 words; expected 180-215"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
