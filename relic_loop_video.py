@@ -152,45 +152,86 @@ def image_provider(prompt: str, refs=None) -> bytes:
     print("[IMAGE PROVIDER] Cloudflare generated an accepted image")
     return blob
 
-async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
-    """Synthesize narration and capture exact word-boundary timestamps from Edge TTS."""
+VOICE_BY_GENDER = {
+    "male": ("en-US-BrianNeural", "en-US-AndrewNeural"),
+    "female": ("en-US-AvaNeural", "en-US-JennyNeural"),
+}
+NARRATOR_VOICE = os.getenv("RELIC_LOOP_NARRATOR_VOICE", "en-US-AndrewNeural")
+
+def build_storyboard(script: list[dict], count: int = 10) -> list[dict]:
+    """Group spoken turns into visual beats while retaining the active speaker."""
+    if not script: return []
+    target = max(5, min(MAX_SCENES, count, len(script)))
+    groups, current, words = [], [], 0
+    remaining = sum(len(x.get("text", "").split()) for x in script)
+    for segment in script:
+        n = len(segment.get("text", "").split())
+        threshold = max(1, remaining / max(1, target - len(groups)))
+        if current and len(groups) < target - 1 and words >= threshold:
+            groups.append(current); current, words = [], 0
+        current.append(segment); words += n; remaining -= n
+    if current: groups.append(current)
+    result = []
+    for group in groups:
+        speakers = [x["speaker"] for x in group if x["type"] == "dialogue"]
+        result.append({"text": " ".join(x["text"] for x in group),
+                       "speaker": speakers[-1] if speakers else "Narrator",
+                       "speaker_type": "dialogue" if speakers else "narration",
+                       "speakers": list(dict.fromkeys(speakers))})
+    return result
+
+async def _synthesize_voice(story: dict, target: Path) -> tuple[dict, list[dict], list[dict]]:
+    """Synthesize each turn with its speaker voice; retain exact word and turn offsets."""
     import sys
     original_path = list(sys.path)
     sys.path[:] = [entry for entry in sys.path if Path(entry or ".").resolve() != ROOT]
-    try:
-        import edge_tts
-    finally:
-        sys.path[:] = original_path
-    preferred_voice = os.getenv("RELIC_LOOP_TTS_VOICE", "en-US-AndrewNeural").strip()
-    rate = os.getenv("RELIC_LOOP_TTS_RATE", "+2%")
-    pitch = os.getenv("RELIC_LOOP_TTS_PITCH", "+0Hz")
-    voices = [preferred_voice] + (["en-US-GuyNeural"] if preferred_voice != "en-US-GuyNeural" else [])
-    last_error = None
-    for voice in voices:
-        try:
-            communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-            word_cues = []
-            with open(target, "wb") as audio_file:
+    try: import edge_tts
+    finally: sys.path[:] = original_path
+    cast = {c["name"]: c for c in story.get("characters", [])}
+    script = story.get("script") or [{"type": "narration", "speaker": "Narrator", "text": story["narration"]}]
+    rate, pitch = os.getenv("RELIC_LOOP_TTS_RATE", "+2%"), os.getenv("RELIC_LOOP_TTS_PITCH", "+0Hz")
+    voice_usage, word_cues, turn_cues, chunks = {}, [], [], []
+    offset = 0.0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="relic-loop-dialogue-") as folder:
+        temp = Path(folder)
+        for index, segment in enumerate(script, 1):
+            speaker = segment["speaker"]
+            if segment["type"] == "narration": voice = NARRATOR_VOICE
+            else:
+                character = cast.get(speaker, {})
+                gender = character.get("gender", "male")
+                choices = VOICE_BY_GENDER.get(gender, VOICE_BY_GENDER["male"])
+                same_gender = [name for name, info in cast.items() if info.get("gender") == gender]
+                voice = choices[same_gender.index(speaker) % len(choices)]
+            chunk = temp / f"turn_{index:03d}.mp3"
+            communicate = edge_tts.Communicate(segment["text"], voice, rate=rate, pitch=pitch)
+            local_words = []
+            with open(chunk, "wb") as audio_file:
                 async for event in communicate.stream():
-                    if event.get("type") == "audio":
-                        audio_file.write(event["data"])
+                    if event.get("type") == "audio": audio_file.write(event["data"])
                     elif event.get("type") == "WordBoundary":
-                        offset = float(event.get("offset", 0)) / 10_000_000
+                        begin = float(event.get("offset", 0)) / 10_000_000
                         duration = float(event.get("duration", 0)) / 10_000_000
-                        word_cues.append({"start": offset, "end": offset + duration,
-                                          "text": event.get("text", "")})
-            if not target.is_file() or target.stat().st_size < 5000:
-                raise RuntimeError("Edge TTS did not produce a usable narration track")
-            if not word_cues:
-                raise RuntimeError("Edge TTS produced no word-boundary events; cannot guarantee word-level caption sync")
-            print(f"[VOICE] narration generated with {voice}; captured {len(word_cues)} word timings")
-            return voice, word_cues
-        except Exception as exc:
-            last_error = exc
-            if target.exists(): target.unlink()
-            print(f"[VOICE] {voice} unavailable; trying fallback: {type(exc).__name__}: {exc}")
-    raise RuntimeError(f"All configured Edge TTS voices failed: {last_error}")
-
+                        local_words.append({"start": begin, "end": begin + duration, "text": event.get("text", "")})
+            if not chunk.is_file() or chunk.stat().st_size < 1000 or not local_words:
+                raise RuntimeError(f"TTS failed to render timed speech for {speaker}")
+            probe = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(chunk)], 30)
+            duration = float(probe.stdout.strip())
+            chunks.append(chunk)
+            turn_cues.append({"turn": index, "speaker": speaker, "type": segment["type"], "text": segment["text"],
+                              "voice": voice, "start": round(offset, 3), "end": round(offset + duration, 3)})
+            for cue in local_words:
+                word_cues.append({"start": offset + cue["start"], "end": offset + cue["end"], "text": cue["text"], "speaker": speaker})
+            voice_usage[speaker] = {"voice": voice, "gender": cast.get(speaker, {}).get("gender", "n/a")}
+            offset += duration
+        concat = temp / "concat.txt"
+        concat.write_text("".join("file '" + p.as_posix() + "'\\n" for p in chunks), encoding="utf-8")
+        _run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
+              "-i", str(concat), "-c", "copy", "-movflags", "+faststart", str(target)], timeout=240)
+    if not target.is_file() or target.stat().st_size < 5000: raise RuntimeError("Multi-speaker TTS produced no usable audio")
+    print(f"[VOICE] Rendered {len(script)} turns with {len(voice_usage)} speaker profiles")
+    return voice_usage, word_cues, turn_cues
 
 def _duration(path: Path) -> float:
     raw = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -305,7 +346,10 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     }
     report["stages"].append({"name": "creative_ai", "status": "completed"})
     report["stages"].append({"name": "story_quality_coaching", "status": "completed", "attempts": len(story_reviews), "advisory_only": True})
-    beats = split_story_into_scenes(story["narration"], count=10)
+    storyboard = build_storyboard(story.get("script", []), count=10)
+    if not storyboard:
+        storyboard = [{"text": x, "speaker": "Narrator", "speaker_type": "narration", "speakers": []} for x in split_story_into_scenes(story["narration"], count=10)]
+    beats = [x["text"] for x in storyboard]
     canonical = ("one consistent expressive 2D stickman with a large pale round head, bold oval eyes, black eyebrows, simple mouth, charcoal hoodie, dark cargo trousers and black-and-white high-top sneakers; same exact model and outfit in every frame")
     images: list[Path] = []
     previous_image: bytes | None = None
@@ -325,7 +369,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         brief = create_visual_brief(
             index, beat, canonical, story["setting"],
             previous_scene_state=continuity,
-            shot_direction=shot_directions[(index - 1) % len(shot_directions)] + "; vertical 9:16; keep the key action large and instantly readable",
+            shot_direction=(f"medium close-up with {storyboard[index-1]['speaker']} centred and visibly speaking; active dialogue speaker" if storyboard[index-1]["speaker_type"] == "dialogue" else shot_directions[(index - 1) % len(shot_directions)]) + "; vertical 9:16; keep the key action large and instantly readable",
         )
         refs = []
         if first_image:
@@ -347,10 +391,13 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["stages"].append({"name": "image_generation", "status": "completed", "count": len(images)})
 
     audio_path = run_dir / "narration.mp3"
-    voice_used, word_cues = asyncio.run(_synthesize_voice(story["narration"], audio_path))
-    report["stages"].append({"name": "voice_generation", "status": "completed", "voice": voice_used, "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
+    voice_used, word_cues, turn_cues = asyncio.run(_synthesize_voice(story, audio_path))
+    report["voice_cast"] = voice_used
+    report["dialogue_timing"] = turn_cues
+    report["stages"].append({"name": "voice_generation", "status": "completed", "speaker_count": len(voice_used), "turn_count": len(turn_cues), "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
     video_path = run_dir / "relic_loop_video.mp4"
     actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues)
+    report["storyboard"] = storyboard
     report["camera_motion"] = motion_report
     report["sound_effects"] = sfx_report
     report["background_music"] = music_report
