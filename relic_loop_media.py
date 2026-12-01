@@ -52,8 +52,9 @@ def render_motion_video(
     width: int = 576,
     height: int = 1024,
     fps: int = 30,
+    camera_plan: Sequence[dict] | None = None,
 ) -> list[dict]:
-    """Render each still as a real moving clip, then concatenate the clips."""
+    """Render each still with dialogue-aware speaker framing and concatenate clips."""
     if not images or len(images) != len(durations):
         raise ValueError("Camera motion requires matching non-empty image and duration lists")
     ffmpeg = shutil.which("ffmpeg")
@@ -74,7 +75,13 @@ def render_motion_video(
     for index, (image, seconds) in enumerate(zip(images, durations)):
         seconds = max(0.25, float(seconds))
         frames = frame_counts[index]
-        name, zoom, x_expr, y_expr = _motion_expression(index, frames)
+        focus = camera_plan[index] if camera_plan and index < len(camera_plan) else {}
+        if focus.get("speaker_type") == "dialogue":
+            name = "speaker_dialogue_push_in"
+            t = f"on/{max(1, frames - 1)}"
+            zoom, x_expr, y_expr = f"1.0+0.18*{t}", "(iw-iw/zoom)/2", "(ih-ih/zoom)/2"
+        else:
+            name, zoom, x_expr, y_expr = _motion_expression(index, frames)
         clip = clip_dir / f"scene_{index + 1:02d}.mp4"
         # Supersampling before zoompan reduces integer-pixel stepping. The
         # viewport is always cropped to the target aspect ratio before motion.
@@ -88,7 +95,7 @@ def render_motion_video(
             ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
             "-loop", "1", "-framerate", str(fps), "-i", str(Path(image).resolve()),
             "-vf", vf, "-frames:v", str(frames), "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
             "-pix_fmt", "yuv420p", "-r", str(fps), str(clip),
         ], timeout=max(90, int(seconds * 20)))
         if not clip.is_file() or clip.stat().st_size < 1000:
