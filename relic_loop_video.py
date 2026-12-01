@@ -296,7 +296,7 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
         except ValueError as exc:
             if not any(marker in str(exc) for marker in (
                 "words; expected", "Structured script", "Dialogue speaker",
-                "declared cast", "at least two named characters", "at least two declared characters"
+                "declared cast", "at least two named characters", "at least two declared characters", "no more than 18 spoken turns"
             )):
                 raise
             last_error = exc
