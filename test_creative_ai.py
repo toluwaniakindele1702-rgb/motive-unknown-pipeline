@@ -25,19 +25,35 @@ class CreativeAITests(unittest.TestCase):
 
     def test_story_schema_and_word_count(self):
         narration = " ".join(f"word{i}" for i in range(190))
+        first = " ".join(f"word{i}" for i in range(95))
+        second = " ".join(f"term{i}" for i in range(95))
+        narration = first + " " + second
         story = validate_story({
             "title": "A test story",
             "narration": narration,
             "protagonist": "Milo",
             "supporting_characters": ["A neighbour", "", "Extra"],
             "setting": "A shop",
+            "characters": [{"name": "Milo", "gender": "male"}, {"name": "A neighbour", "gender": "female"}],
+            "script": [
+                {"type": "dialogue", "speaker": "Milo", "text": first},
+                {"type": "dialogue", "speaker": "A neighbour", "text": second},
+            ],
         })
         self.assertEqual(word_count(story["narration"]), 190)
         self.assertEqual(story["supporting_characters"], ["A neighbour", "Extra"])
 
     def test_accepts_updated_215_word_ceiling(self):
         narration = " ".join(f"word{i}" for i in range(215))
-        story = validate_story({"title": "At the limit", "narration": narration})
+        first = " ".join(f"word{i}" for i in range(108))
+        second = " ".join(f"term{i}" for i in range(107))
+        narration = first + " " + second
+        story = validate_story({
+            "title": "At the limit", "narration": narration,
+            "characters": [{"name": "Milo", "gender": "male"}, {"name": "Jade", "gender": "female"}],
+            "script": [{"type": "dialogue", "speaker": "Milo", "text": first},
+                       {"type": "dialogue", "speaker": "Jade", "text": second}],
+        })
         self.assertEqual(word_count(story["narration"]), 215)
 
     def test_rejects_above_updated_word_ceiling(self):
