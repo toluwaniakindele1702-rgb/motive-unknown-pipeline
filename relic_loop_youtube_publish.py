@@ -45,6 +45,9 @@ vid=response.get("id")
 if not vid: raise SystemExit("YouTube upload response had no video ID")
 result={"ok":True,"video_id":vid,"url":"https://www.youtube.com/watch?v="+vid,"privacy_status":"public","title":title}
 Path("youtube_public_upload.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+report["published"] = True
+report["youtube"] = {"video_id": vid, "url": result["url"], "privacy_status": "public"}
+report["stages"] = report.get("stages", []) + [{"name": "youtube_video_upload", "status": "completed"}]
 # Optional sidecar subtitle upload; never invalidate a successful public upload.
 caption_path = Path(os.environ.get("RELIC_LOOP_CAPTIONS_PATH", ""))
 if caption_path.is_file():
@@ -62,5 +65,10 @@ if caption_path.is_file():
                               "reason": f"{type(caption_error).__name__}: {str(caption_error)[:400]}",
                               "sidecar_available": True}
     Path("youtube_public_upload.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+    report["captions_upload"] = result["captions"]
+    report["stages"].append({"name": "youtube_captions_upload", "status": "completed" if result["captions"].get("uploaded") else "skipped", "non_blocking": True})
+else:
+    report["captions_upload"] = {"uploaded": False, "reason": "No SRT path supplied", "sidecar_available": False}
+report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
 print("PUBLIC_UPLOAD_URL="+result["url"])
 print("CAPTION_UPLOAD="+json.dumps(result.get("captions", {"uploaded": False, "reason": "No SRT path supplied"})))
