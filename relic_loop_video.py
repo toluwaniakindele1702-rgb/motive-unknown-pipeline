@@ -226,7 +226,7 @@ async def _synthesize_voice(story: dict, target: Path) -> tuple[dict, list[dict]
             voice_usage[speaker] = {"voice": voice, "gender": cast.get(speaker, {}).get("gender", "n/a")}
             offset += duration
         concat = temp / "concat.txt"
-        concat.write_text("".join("file '" + p.as_posix() + "'\\n" for p in chunks), encoding="utf-8")
+        concat.write_text("\n".join("file '" + p.as_posix() + "'" for p in chunks) + "\n", encoding="utf-8")
         _run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
               "-i", str(concat), "-c", "copy", "-movflags", "+faststart", str(target)], timeout=240)
     if not target.is_file() or target.stat().st_size < 5000: raise RuntimeError("Multi-speaker TTS produced no usable audio")
