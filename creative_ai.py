@@ -183,7 +183,7 @@ Quality AI feedback from previous completed videos (advisory, not a pass/fail ga
 Avoid repeating these recent premises:
 {recent_text}
 
-Make the premise distinct from recent examples. Assigned hook style: {brief.hook_style or "choose the strongest of curiosity, in-medias-res, mystery, emotional or unexpected-reveal"}. The first sentence must be a concrete visual action or surprising fact, not an introduction. Establish an unanswered story question immediately, add a meaningful mid-story rehook, then deliver an earned payoff. Use connected escalation and natural spoken phrasing; write scenes, not a synopsis."""
+Make the premise distinct from recent examples. Keep the first line under 12 words where possible, start on an active problem or outrageous claim, and make the opening understandable without context. Every 1-2 sentences should contain a concrete joke, comic reaction, escalation or witty dialogue; avoid exposition-only stretches. Use dialogue with distinct character attitudes, not interchangeable generic lines. Assigned hook style: {brief.hook_style or "choose the strongest of curiosity, in-medias-res, mystery, emotional or unexpected-reveal"}. The first sentence must be a concrete visual action or surprising fact, not an introduction. Establish an unanswered story question immediately, add a meaningful mid-story rehook, then deliver an earned payoff. Use connected escalation and natural spoken phrasing; write scenes, not a synopsis."""
 
 
 def generate_story(
