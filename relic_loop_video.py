@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 OUT_ROOT = Path(os.getenv("RELIC_LOOP_OUTPUT_DIR", ROOT / "relic_loop_output")).resolve()
 IMAGE_MODEL = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
 WIDTH, HEIGHT = 720, 1280
-MAX_SCENES = 12
+MAX_SCENES = 18
 MIN_SCENES = 10
 HOOK_STYLES = ("curiosity gap", "in-medias-res action", "mystery reveal", "emotional contradiction", "unexpected reversal")
 
@@ -361,7 +361,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     }
     report["stages"].append({"name": "creative_ai", "status": "completed"})
     report["stages"].append({"name": "story_quality_coaching", "status": "completed", "attempts": len(story_reviews), "advisory_only": True})
-    storyboard = build_storyboard(story.get("script", []), count=10)
+    storyboard = build_storyboard(story.get("script", []), count=min(MAX_SCENES, len(story.get("script", []))))
     if not storyboard:
         storyboard = [{"text": x, "speaker": "Narrator", "speaker_type": "narration", "speakers": []} for x in split_story_into_scenes(story["narration"], count=10)]
     beats = [x["text"] for x in storyboard]
