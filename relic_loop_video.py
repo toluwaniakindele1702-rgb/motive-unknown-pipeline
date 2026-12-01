@@ -159,28 +159,19 @@ VOICE_BY_GENDER = {
 NARRATOR_VOICE = os.getenv("RELIC_LOOP_NARRATOR_VOICE", "en-US-AndrewNeural")
 
 def build_storyboard(script: list[dict], count: int = 10) -> list[dict]:
-    """Group spoken turns into visual beats while retaining the active speaker."""
-    if not script: return []
-    target = max(5, min(MAX_SCENES, count, len(script)))
-    groups, current, words = [], [], 0
-    remaining = sum(len(x.get("text", "").split()) for x in script)
-    for segment in script:
-        n = len(segment.get("text", "").split())
-        threshold = max(1, remaining / max(1, target - len(groups)))
-        if current and len(groups) < target - 1 and words >= threshold:
-            groups.append(current); current, words = [], 0
-        current.append(segment); words += n; remaining -= n
-    if current: groups.append(current)
+    """Create one visual beat per spoken turn so camera focus can follow each speaker."""
     result = []
-    cursor = 0
-    for group in groups:
-        speakers = [x["speaker"] for x in group if x["type"] == "dialogue"]
-        result.append({"text": " ".join(x["text"] for x in group),
-                       "speaker": speakers[-1] if speakers else "Narrator",
-                       "speaker_type": "dialogue" if speakers else "narration",
-                       "speakers": list(dict.fromkeys(speakers)),
-                       "turn_indices": list(range(cursor, cursor + len(group)))})
-        cursor += len(group)
+    for index, segment in enumerate(script):
+        is_dialogue = segment["type"] == "dialogue"
+        result.append({
+            "text": segment["text"],
+            "speaker": segment["speaker"],
+            "speaker_type": "dialogue" if is_dialogue else "narration",
+            "speakers": [segment["speaker"]] if is_dialogue else [],
+            "turn_indices": [index],
+        })
+    if len(result) > MAX_SCENES:
+        raise ValueError(f"Storyboard has {len(result)} turns; maximum is {MAX_SCENES}")
     return result
 
 async def _synthesize_voice(story: dict, target: Path) -> tuple[dict, list[dict], list[dict]]:
