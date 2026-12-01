@@ -309,16 +309,35 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     canonical = ("one consistent expressive 2D stickman with a large pale round head, bold oval eyes, black eyebrows, simple mouth, charcoal hoodie, dark cargo trousers and black-and-white high-top sneakers; same exact model and outfit in every frame")
     images: list[Path] = []
     previous_image: bytes | None = None
+    first_image: bytes | None = None
+    shot_directions = (
+        "wide establishing shot showing the character and the full story-critical setting",
+        "medium action shot with the character physically interacting with the key prop",
+        "tight expressive close-up for a reaction or punchline",
+        "over-the-shoulder shot that clearly shows what the character is reacting to",
+        "dynamic three-quarter shot with a readable foreground action",
+    )
     for index, beat in enumerate(beats, 1):
+        continuity = (
+            "REFERENCE IMAGE 1 is the immutable character/style model sheet. The final reference image is the immediately preceding story frame. Match the exact same head shape, facial features, body proportions, hoodie, trousers, shoes, line weight and 2D art style. Only change pose, expression, camera framing and story-required prop state. Do not replace the character with a new person or realistic/3D figure."
+            if index > 1 else "Establish the canonical character design clearly; it must remain identical in every later scene."
+        )
         brief = create_visual_brief(
             index, beat, canonical, story["setting"],
-            previous_scene_state=("Continue directly from the prior accepted frame. Preserve outfit, prop state, room layout, lighting direction and screen direction." if index > 1 else ""),
-            shot_direction="vertical 9:16 cinematic 2D cartoon action shot; vary wide, medium and close-up framing to match the beat",
+            previous_scene_state=continuity,
+            shot_direction=shot_directions[(index - 1) % len(shot_directions)] + "; vertical 9:16; keep the key action large and instantly readable",
         )
-        refs = [("previous_accepted_scene.png", previous_image, "image/png")] if previous_image else None
+        refs = []
+        if first_image:
+            refs.append(("canonical_character_reference.png", first_image, "image/png"))
+        if previous_image and (not first_image or previous_image != first_image):
+            refs.append(("immediately_previous_scene.png", previous_image, "image/png"))
+        refs = refs or None
         path = image_dir / f"scene_{index:02d}.png"
         blob, meta = generate_scene_image(brief, image_provider, references=refs, output_path=path)
         previous_image = blob
+        if first_image is None:
+            first_image = blob
         images.append(path)
         report.setdefault("image_generation", []).append({
             "scene": index, "provider_attempts": meta["attempts"],
