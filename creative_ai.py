@@ -121,7 +121,7 @@ Return ONLY valid JSON with exactly these keys:
 CAST AND PERFORMANCE RULES:
 - Declare every speaking character exactly once in characters, including gender, a short distinct voice_style (for example calm/deep, bright/quick, dry/deadpan), and a visually distinctive appearance (hair/headwear, outfit and one memorable feature). Use only male or female for TTS voice selection.
 - The narrator is separate from the cast and is used only for genuine narration, not to read character dialogue.
-- Write the entire spoken story in script order. Use at least 10 distinct, short, natural dialogue turns shared between the two named characters; alternate speakers where story logic supports it. Avoid a single long narrator monologue. Keep each turn short enough to animate as its own speaking shot.
+- Write the entire spoken story in script order. Use 10-14 distinct, short, natural dialogue turns shared between the two named characters; keep the complete script to no more than 18 spoken segments so each turn can receive its own shot. Alternate speakers where story logic supports it. Avoid a single long narrator monologue. Keep each turn short enough to animate as its own speaking shot.
 - Every dialogue script segment must name a character present in characters. Narration segments must use speaker Narrator.
 - narration must equal all script text joined in order, so word count and captions remain auditable. No line may be omitted or repeated.
 No markdown, scene list, image prompts or extra keys."""
@@ -194,6 +194,8 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         raise ValueError("The story must declare at least two named characters with gender for distinct dialogue voices")
     if len({x["speaker"] for x in clean_script if x["type"] == "dialogue"}) < 2:
         raise ValueError("The structured script must contain dialogue from at least two declared characters")
+    if len(clean_script) > 18:
+        raise ValueError("The structured script must contain no more than 18 spoken turns for speaker-specific shots")
     if clean_script:
         combined = " ".join(x["text"] for x in clean_script)
         if re.sub(r"\s+", " ", combined).strip() != story["narration"]:
