@@ -270,8 +270,8 @@ def _assemble(images: list[Path], beats: list[str], narration_audio: Path,
         "[3:a]aresample=48000,volume=0.22[music];"
         "[narration][sfx][music]amix=inputs=3:duration=first:dropout_transition=0,"
         "alimiter=limit=0.92[audio]",
-        "-map", "0:v:0", "-map", "[audio]", "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+        "-map", "0:v:0", "-map", "[audio]", "-c:v", "libx264", "-preset", "medium",
+        "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
         "-t", f"{duration:.3f}", "-movflags", "+faststart", str(output),
     ], timeout=360)
     if not output.is_file() or output.stat().st_size < 100_000:
