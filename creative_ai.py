@@ -117,9 +117,9 @@ they fit the new story. A low score is not a reason to refuse, abort or return
 no story. Never decide whether a production run should be cancelled or uploaded.
 
 Return ONLY valid JSON with exactly these keys:
-{"title":"...","narration":"...","protagonist":"...","supporting_characters":["..."],"setting":"...","characters":[{"name":"...","gender":"male|female","role":"...","voice_style":"..."}],"script":[{"type":"narration|dialogue","speaker":"Narrator or exact character name","text":"one spoken line"}]}
+{"title":"...","narration":"...","protagonist":"...","supporting_characters":["..."],"setting":"...","characters":[{"name":"...","gender":"male|female","role":"...","voice_style":"...","visual_description":"distinctive hair, clothing and visual traits"}],"script":[{"type":"narration|dialogue","speaker":"Narrator or exact character name","text":"one spoken line"}]}
 CAST AND PERFORMANCE RULES:
-- Declare every speaking character exactly once in characters, including gender and a short distinct voice_style (for example calm/deep, bright/quick, dry/deadpan). Use only male or female for TTS voice selection.
+- Declare every speaking character exactly once in characters, including gender, a short distinct voice_style (for example calm/deep, bright/quick, dry/deadpan), and a visually distinctive appearance (hair/headwear, outfit and one memorable feature). Use only male or female for TTS voice selection.
 - The narrator is separate from the cast and is used only for genuine narration, not to read character dialogue.
 - Write the entire spoken story in script order. Use at least 10 distinct, short, natural dialogue turns shared between the two named characters; alternate speakers where story logic supports it. Avoid a single long narrator monologue. Keep each turn short enough to animate as its own speaking shot.
 - Every dialogue script segment must name a character present in characters. Narration segments must use speaker Narrator.
@@ -174,7 +174,8 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         if name and gender in {"male", "female"}:
             clean_cast.append({"name": name, "gender": gender,
                                "role": str(item.get("role", "")).strip()[:120],
-                               "voice_style": str(item.get("voice_style", "")).strip()[:100]})
+                               "voice_style": str(item.get("voice_style", "")).strip()[:100],
+                               "visual_description": str(item.get("visual_description", "")).strip()[:180]})
     script = story["script"] if isinstance(story["script"], list) else []
     clean_script = []
     for item in script[:80]:
