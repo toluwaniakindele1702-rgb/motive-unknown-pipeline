@@ -23,7 +23,7 @@ from quality_ai_media import inspect_audio, inspect_media_files, cloudflare_conf
 ROOT = Path(__file__).resolve().parent
 OUT_ROOT = Path(os.getenv("RELIC_LOOP_OUTPUT_DIR", ROOT / "relic_loop_output")).resolve()
 IMAGE_MODEL = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
-WIDTH, HEIGHT = 576, 1024
+WIDTH, HEIGHT = 720, 1280
 MAX_SCENES = 12
 MIN_SCENES = 10
 HOOK_STYLES = ("curiosity gap", "in-medias-res action", "mystery reveal", "emotional contradiction", "unexpected reversal")
@@ -241,14 +241,15 @@ def _duration(path: Path) -> float:
     return value
 
 def _assemble(images: list[Path], beats: list[str], narration_audio: Path,
-              output: Path, word_cues: list[dict]):
+              output: Path, word_cues: list[dict], storyboard: list[dict] | None = None):
     """Render video with clean audio; export word-level captions as a separate SRT track."""
     duration = _duration(narration_audio)
     counts = [max(1, len(x.split())) for x in beats]
     total = sum(counts)
     durations = [duration * n / total for n in counts]
     motion_video = output.parent / "motion_video.mp4"
-    motion_report = render_motion_video(images, durations, motion_video, WIDTH, HEIGHT, fps=30)
+    motion_report = render_motion_video(images, durations, motion_video, WIDTH, HEIGHT, fps=30,
+                                        camera_plan=storyboard)
     sfx_path = output.parent / "story_sound_effects.wav"
     sfx_report = build_sound_effect_track(beats, durations, sfx_path)
     music_path = output.parent / "background_music.wav"
@@ -396,7 +397,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["dialogue_timing"] = turn_cues
     report["stages"].append({"name": "voice_generation", "status": "completed", "speaker_count": len(voice_used), "turn_count": len(turn_cues), "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
     video_path = run_dir / "relic_loop_video.mp4"
-    actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues)
+    actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues, storyboard)
     report["storyboard"] = storyboard
     report["camera_motion"] = motion_report
     report["sound_effects"] = sfx_report
