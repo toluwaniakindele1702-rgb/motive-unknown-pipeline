@@ -166,14 +166,14 @@ def build_sound_effect_track(
         kind = None
         if index == 0:
             kind = "whoosh"
-        if re.search(r"\b(reveal|revealed|secret|truth|realized|finally|discovered|found out)\b", text):
+        if re.search(r"\b(reveal|revealed|secret|truth|realized|finally|discovered|found out|surprise|twist)\b", text):
             kind = "chime"
-        elif re.search(r"\b(suddenly|dropped|slam|crash|burst|knocked|grabbed|snatched|opened)\b", text):
+        elif re.search(r"\b(suddenly|dropped|slam|crash|burst|knocked|grabbed|snatched|opened|fell|spilled|snapped)\b", text):
             kind = "pop"
-        elif re.search(r"\b(looked|turned|noticed|found|saw)\b", text) and index % 2 == 0:
+        elif re.search(r"\b(looked|turned|noticed|found|saw|rushed|ran|whirled|pointed)\b", text):
             kind = "whoosh"
-        cue_time = elapsed + min(0.16, max(0.04, float(seconds) * 0.04))
-        if kind and (not cues or cue_time - cues[-1][0] >= 4.0):
+        cue_time = elapsed + min(0.18, max(0.05, float(seconds) * 0.06))
+        if kind and (not cues or cue_time - cues[-1][0] >= 2.4):
             cues.append((cue_time, kind, index + 1))
         elapsed += float(seconds)
 
