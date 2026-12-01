@@ -172,13 +172,15 @@ def build_storyboard(script: list[dict], count: int = 10) -> list[dict]:
         current.append(segment); words += n; remaining -= n
     if current: groups.append(current)
     result = []
+    cursor = 0
     for group in groups:
         speakers = [x["speaker"] for x in group if x["type"] == "dialogue"]
         result.append({"text": " ".join(x["text"] for x in group),
                        "speaker": speakers[-1] if speakers else "Narrator",
                        "speaker_type": "dialogue" if speakers else "narration",
                        "speakers": list(dict.fromkeys(speakers)),
-                       "turn_indices": [script.index(x) for x in group]})
+                       "turn_indices": list(range(cursor, cursor + len(group)))})
+        cursor += len(group)
     return result
 
 async def _synthesize_voice(story: dict, target: Path) -> tuple[dict, list[dict], list[dict]]:
