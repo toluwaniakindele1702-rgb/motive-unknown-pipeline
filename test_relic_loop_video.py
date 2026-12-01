@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story
-from creative_ai import QualityFeedback
+from relic_loop_video import split_story_into_scenes, build_storyboard, _duration, _safe_moderation_retry_prompt, _generate_valid_story
+from creative_ai import QualityFeedback, CreativeBrief, validate_story
 from relic_loop_media import write_word_level_captions
 
 class RelicLoopVideoTests(unittest.TestCase):
@@ -57,6 +57,37 @@ class RelicLoopVideoTests(unittest.TestCase):
             self.assertIn("00:00:00,000 --> 00:00:00,200", content)
             self.assertIn("Hello", content)
             self.assertIn("there!", content)
+
+    def test_storyboard_tracks_active_dialogue_speaker(self):
+        script = [
+            {"type": "dialogue", "speaker": "Milo", "text": "I did not touch the machine."},
+            {"type": "dialogue", "speaker": "Jade", "text": "Then why is it wearing your shoes?"},
+            {"type": "narration", "speaker": "Narrator", "text": "The machine slowly turned around."},
+        ]
+        board = build_storyboard(script, count=5)
+        self.assertTrue(board)
+        self.assertTrue(all("speaker" in scene and "speaker_type" in scene for scene in board))
+        self.assertIn("Milo", [scene["speaker"] for scene in board])
+        self.assertIn("Jade", [scene["speaker"] for scene in board])
+        self.assertIn("dialogue", [scene["speaker_type"] for scene in board])
+
+    def test_story_validation_requires_declared_gender_for_dialogue_cast(self):
+        narration = "Milo said hello. Jade said goodbye."
+        story = {
+            "title": "Two Voices", "narration": narration, "protagonist": "Milo",
+            "supporting_characters": ["Jade"], "setting": "A room",
+            "characters": [
+                {"name": "Milo", "gender": "male", "role": "protagonist", "voice_style": "calm"},
+                {"name": "Jade", "gender": "female", "role": "friend", "voice_style": "quick"},
+            ],
+            "script": [
+                {"type": "dialogue", "speaker": "Milo", "text": "Milo said hello."},
+                {"type": "dialogue", "speaker": "Jade", "text": "Jade said goodbye."},
+            ],
+        }
+        result = validate_story(story, CreativeBrief(target_words=(1, 50)))
+        self.assertEqual([x["gender"] for x in result["characters"]], ["male", "female"])
+        self.assertEqual([x["speaker"] for x in result["script"]], ["Milo", "Jade"])
 
     def test_duration_rejects_zero(self):
         fake = type("P", (), {"stdout":"0"})()
