@@ -189,6 +189,10 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
             elif speaker not in {c["name"] for c in clean_cast}:
                 raise ValueError(f"Dialogue speaker {speaker!r} is missing from the declared cast")
             clean_script.append({"type": kind, "speaker": speaker, "text": text})
+    if len(clean_cast) < 2:
+        raise ValueError("The story must declare at least two named characters with gender for distinct dialogue voices")
+    if len({x["speaker"] for x in clean_script if x["type"] == "dialogue"}) < 2:
+        raise ValueError("The structured script must contain dialogue from at least two declared characters")
     if clean_script:
         combined = " ".join(x["text"] for x in clean_script)
         if re.sub(r"\\s+", " ", combined).strip() != story["narration"]:
