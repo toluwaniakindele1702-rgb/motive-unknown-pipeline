@@ -180,7 +180,7 @@ def build_sound_effect_track(
     # Always provide a soft closing accent when the script has no obvious reveal word.
     if total_seconds > 8 and (not cues or cues[-1][2] != len(beats)):
         cues.append((max(0.0, total_seconds - 0.48), "chime", len(beats)))
-    cues = cues[:5]
+    cues = cues[:12]
 
     cue_report = []
     for cue_time, kind, scene in cues:
