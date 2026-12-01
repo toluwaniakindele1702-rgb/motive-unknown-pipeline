@@ -121,7 +121,7 @@ Return ONLY valid JSON with exactly these keys:
 CAST AND PERFORMANCE RULES:
 - Declare every speaking character exactly once in characters, including gender and a short distinct voice_style (for example calm/deep, bright/quick, dry/deadpan). Use only male or female for TTS voice selection.
 - The narrator is separate from the cast and is used only for genuine narration, not to read character dialogue.
-- Write the entire spoken story in script order. Use short, natural, actor-performable dialogue turns; alternate speakers where story logic supports it.
+- Write the entire spoken story in script order. Use at least 10 distinct, short, natural dialogue turns shared between the two named characters; alternate speakers where story logic supports it. Avoid a single long narrator monologue. Keep each turn short enough to animate as its own speaking shot.
 - Every dialogue script segment must name a character present in characters. Narration segments must use speaker Narrator.
 - narration must equal all script text joined in order, so word count and captions remain auditable. No line may be omitted or repeated.
 No markdown, scene list, image prompts or extra keys."""
