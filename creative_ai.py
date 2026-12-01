@@ -195,7 +195,7 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
         raise ValueError("The structured script must contain dialogue from at least two declared characters")
     if clean_script:
         combined = " ".join(x["text"] for x in clean_script)
-        if re.sub(r"\\s+", " ", combined).strip() != story["narration"]:
+        if re.sub(r"\s+", " ", combined).strip() != story["narration"]:
             raise ValueError("Structured script text must exactly match narration in spoken order")
         if not clean_cast and any(x["type"] == "dialogue" for x in clean_script):
             raise ValueError("Dialogue requires a declared character cast with gender")
