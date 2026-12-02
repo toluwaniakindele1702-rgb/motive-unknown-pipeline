@@ -171,11 +171,14 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
             continue
         name = str(item.get("name", "")).strip()
         gender = str(item.get("gender", "")).strip().lower()
+        visual_description = str(item.get("visual_description", "")).strip()
         if name and gender in {"male", "female"}:
+            if not visual_description:
+                raise ValueError(f"Character {name!r} is missing a visual_description for consistent image generation")
             clean_cast.append({"name": name, "gender": gender,
                                "role": str(item.get("role", "")).strip()[:120],
                                "voice_style": str(item.get("voice_style", "")).strip()[:100],
-                               "visual_description": str(item.get("visual_description", "")).strip()[:180]})
+                               "visual_description": visual_description[:180]})
     script = story["script"] if isinstance(story["script"], list) else []
     clean_script = []
     for item in script[:80]:
