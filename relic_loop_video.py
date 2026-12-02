@@ -12,7 +12,8 @@ import requests
 from PIL import Image
 from io import BytesIO
 
-from creative_ai import CreativeBrief, QualityFeedback, generate_story, create_visual_brief, generate_scene_image
+from creative_ai import (CreativeBrief, QualityFeedback, generate_story, create_visual_brief,
+                         generate_scene_image, generate_character_reference_image)
 from creative_ai_image_generator import inspect_image
 from quality_ai import build_client_from_env, review_submission
 from story_quality_gate import run_story_gate
@@ -157,6 +158,20 @@ VOICE_BY_GENDER = {
     "female": ("en-US-AvaNeural", "en-US-JennyNeural", "en-US-AriaNeural"),
 }
 NARRATOR_VOICE = os.getenv("RELIC_LOOP_NARRATOR_VOICE", "en-US-AndrewNeural")
+
+def _visible_characters_for_scene(beat: str, speaker: str, characters: list[dict]) -> list[str]:
+    """Resolve the cast members explicitly present in a beat, always retaining its speaker."""
+    text = (beat or "").casefold()
+    selected = []
+    for character in characters:
+        name = str(character.get("name", "")).strip()
+        if name and re.search(r"(?<!\\w)" + re.escape(name.casefold()) + r"(?!\\w)", text):
+            selected.append(name)
+    names = [str(item.get("name", "")).strip() for item in characters if str(item.get("name", "")).strip()]
+    if speaker in names and speaker not in selected:
+        selected.insert(0, speaker)
+    return selected or names
+
 
 def build_storyboard(script: list[dict], count: int = 10) -> list[dict]:
     """Create one visual beat per spoken turn so camera focus can follow each speaker."""
@@ -356,14 +371,40 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     if not storyboard:
         storyboard = [{"text": x, "speaker": "Narrator", "speaker_type": "narration", "speakers": []} for x in split_story_into_scenes(story["narration"], count=10)]
     beats = [x["text"] for x in storyboard]
+    cast = story.get("characters", [])
     cast_visuals = "; ".join(
         f"{character['name']}: {character.get('visual_description') or character.get('role') or 'distinctive consistent outfit and facial features'}"
-        for character in story.get("characters", [])
+        for character in cast
     )
     canonical = ("Consistent expressive 2D stickman cast, large pale round heads, bold readable eyes and mouths, clean bold outlines, illustrated environments, no photorealism or 3D. Preserve these exact separate character identities and outfits in every frame: " + cast_visuals)
+
+    # CHARACTER-FIRST STAGE: generate one clean reference portrait for every cast member
+    # before rendering any story frame. These immutable per-run references are reused
+    # in every scene request so character identity is image-conditioned, not text-only.
+    character_reference_dir = image_dir / "character_references"
+    character_reference_dir.mkdir(parents=True, exist_ok=True)
+    character_reference_images: dict[str, bytes] = {}
+    report["character_reference_generation"] = []
+    for character in cast:
+        name = character["name"]
+        safe_name = re.sub(r"[^a-z0-9_-]+", "_", name.casefold()).strip("_") or "character"
+        reference_path = character_reference_dir / f"{safe_name}.png"
+        reference_blob, reference_meta = generate_character_reference_image(
+            character, image_provider, output_path=reference_path,
+            visual_style="polished expressive 2D stickman cartoon; pale round head; clean bold outlines; coherent illustrated style; subtle 2D cel shading; vertical 9:16",
+        )
+        character_reference_images[name] = reference_blob
+        report["character_reference_generation"].append({
+            "character": name, "path": str(reference_path),
+            "dimensions": reference_meta["final_inspection"],
+        })
+        print(f"[VIDEO] canonical character reference generated: {name}")
+    report["stages"].append({
+        "name": "character_reference_generation", "status": "completed",
+        "count": len(character_reference_images),
+    })
+
     images: list[Path] = []
-    previous_image: bytes | None = None
-    first_image: bytes | None = None
     shot_directions = (
         "wide establishing shot showing the character and the full story-critical setting",
         "medium action shot with the character physically interacting with the key prop",
@@ -372,29 +413,36 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         "dynamic three-quarter shot with a readable foreground action",
     )
     for index, beat in enumerate(beats, 1):
+        scene = storyboard[index - 1]
+        visible_characters = _visible_characters_for_scene(beat, scene.get("speaker", ""), cast)
         continuity = (
-            "REFERENCE IMAGE 1 is the immutable character/style model sheet. The final reference image is the immediately preceding story frame. Match the exact same head shape, facial features, body proportions, hoodie, trousers, shoes, line weight and 2D art style. Only change pose, expression, camera framing and story-required prop state. Do not replace the character with a new person or realistic/3D figure."
-            if index > 1 else "Establish the canonical character design clearly; it must remain identical in every later scene."
+            f"PREVIOUS SCENE BEAT: {beats[index - 2]}. Preserve location, screen direction, prop ownership and any established prop state; continue the same moment rather than resetting the scene."
+            if index > 1 else "Opening scene: establish the canonical location, character designs and story-critical props."
+        )
+        character_identities = tuple(
+            f"{item['name']} — {item.get('visual_description') or item.get('role') or 'preserve the generated reference exactly'}"
+            for item in cast
         )
         brief = create_visual_brief(
             index, beat, canonical, story["setting"],
             previous_scene_state=continuity,
-            shot_direction=(f"medium close-up with {storyboard[index-1]['speaker']} centred and visibly speaking; active dialogue speaker" if storyboard[index-1]["speaker_type"] == "dialogue" else shot_directions[(index - 1) % len(shot_directions)]) + "; vertical 9:16; keep the key action large and instantly readable",
+            shot_direction=(f"medium close-up with {scene['speaker']} centred and visibly speaking; active dialogue speaker" if scene["speaker_type"] == "dialogue" else shot_directions[(index - 1) % len(shot_directions)]) + "; vertical 9:16; keep the key action large and instantly readable",
+            character_identities=character_identities,
+            visible_characters=tuple(visible_characters),
         )
-        refs = []
-        if first_image:
-            refs.append(("canonical_character_reference.png", first_image, "image/png"))
-        if previous_image and (not first_image or previous_image != first_image):
-            refs.append(("immediately_previous_scene.png", previous_image, "image/png"))
-        refs = refs or None
+        # The exact same canonical cast portraits are supplied on every scene.
+        # Cloudflare accepts up to three image references; story validation caps cast at three.
+        refs = [
+            (f"character_reference_{i + 1}.png", character_reference_images[item["name"]], "image/png")
+            for i, item in enumerate(cast)
+        ] or None
         path = image_dir / f"scene_{index:02d}.png"
         blob, meta = generate_scene_image(brief, image_provider, references=refs, output_path=path)
-        previous_image = blob
-        if first_image is None:
-            first_image = blob
         images.append(path)
         report.setdefault("image_generation", []).append({
-            "scene": index, "provider_attempts": meta["attempts"],
+            "scene": index, "visible_characters": visible_characters,
+            "character_reference_names": [item["name"] for item in cast],
+            "provider_attempts": meta["attempts"],
             "dimensions": meta["final_inspection"],
         })
         print(f"[VIDEO] image {index}/{len(beats)} complete")

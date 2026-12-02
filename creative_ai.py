@@ -320,6 +320,7 @@ from creative_ai_image_generator import (
     build_image_prompt,
     inspect_image,
     render_scene as generate_scene_image,
+    render_character_reference_image as generate_character_reference_image,
 )
 
 
@@ -331,6 +332,8 @@ def create_visual_brief(
     previous_scene_state: str = "",
     shot_direction: str = "medium vertical 9:16 action shot, strong readable silhouette",
     important_props: Sequence[str] = (),
+    character_identities: Sequence[str] = (),
+    visible_characters: Sequence[str] = (),
 ) -> ImageGenerationBrief:
     """Translate a storyboard beat into a locked, scene-specific visual brief."""
     return ImageGenerationBrief(
@@ -341,4 +344,6 @@ def create_visual_brief(
         previous_scene_state=previous_scene_state,
         shot_direction=shot_direction,
         important_props=tuple(important_props),
+        character_identities=tuple(character_identities),
+        visible_characters=tuple(visible_characters),
     )

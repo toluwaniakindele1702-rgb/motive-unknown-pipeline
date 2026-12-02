@@ -1,7 +1,9 @@
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from relic_loop_video import split_story_into_scenes, build_storyboard, _duration, _safe_moderation_retry_prompt, _generate_valid_story
+from relic_loop_video import (split_story_into_scenes, build_storyboard, _duration,
+                              _safe_moderation_retry_prompt, _generate_valid_story,
+                              _visible_characters_for_scene)
 from creative_ai import QualityFeedback, CreativeBrief, validate_story
 from relic_loop_media import write_word_level_captions
 
@@ -99,5 +101,15 @@ class RelicLoopVideoTests(unittest.TestCase):
         with patch("relic_loop_video._run", return_value=fake):
             with self.assertRaises(RuntimeError):
                 _duration(Path("unused"))
+    def test_scene_character_selection_keeps_speaker_and_named_cast(self):
+        cast = [
+            {"name": "Milo", "visual_description": "green hoodie"},
+            {"name": "Jade", "visual_description": "yellow jacket"},
+            {"name": "Otto", "visual_description": "blue cap"},
+        ]
+        self.assertEqual(_visible_characters_for_scene("Milo drops the box beside Jade.", "Milo", cast),
+                         ["Milo", "Jade"])
+        self.assertEqual(_visible_characters_for_scene("The room gets quiet.", "Otto", cast), ["Otto"])
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,8 @@ class ImageGenerationBrief:
     previous_scene_state: str = ""
     shot_direction: str = "medium vertical 9:16 action shot, strong readable silhouette"
     important_props: tuple[str, ...] = ()
+    character_identities: tuple[str, ...] = ()
+    visible_characters: tuple[str, ...] = ()
     avoid: tuple[str, ...] = (
         "photorealism", "3D CGI", "live action", "anime", "character redesign",
         "extra limbs or fingers", "duplicate characters", "collage", "split panels",
@@ -77,8 +79,13 @@ def build_image_prompt(brief: ImageGenerationBrief, refinement: int = 0) -> str:
         "simplify competing background detail; sharpen the silhouette; preserve the exact beat."
         if refinement else ""
     )
+    cast_lock = "\\n".join("- " + item for item in brief.character_identities if item.strip())
+    visible_cast = ", ".join(brief.visible_characters) or "the character(s) explicitly required by the exact narration moment"
     return f"""Create ONE finished story frame for Chispa-Pifia, scene {brief.scene_number}.
 CANONICAL CHARACTER LOCK: {brief.protagonist_identity.strip()}. This is a fixed model sheet.
+FULL CAST IDENTITY LOCK (do not merge or redesign characters):
+{cast_lock or brief.protagonist_identity.strip()}
+CHARACTERS VISIBLE IN THIS FRAME: {visible_cast}. Show only the named visible characters; preserve each as a distinct individual.
 WARDROBE LOCK (MANDATORY): Reproduce the exact clothing stated in the canonical character identity in every frame. Never omit the clothing, replace it with a bare white body, change its colour, or redesign it. Keep the same garments, footwear and accessories across scenes.
 Never alter head shape, face, eye spacing, body proportions, outline weight, clothing or identity.
 VISUAL STYLE LOCK: {brief.visual_style.strip()}. Character, props and environment must all be
@@ -99,6 +106,62 @@ watermarks, labels, readable signs or interface elements anywhere.
 STRICTLY AVOID: {", ".join(brief.avoid)}.
 {refinement_note}
 Return only the image, not a contact sheet, storyboard, collage, model sheet or multiple panels."""
+
+
+def build_character_reference_prompt(character: dict, visual_style: str = "") -> str:
+    """Create a single-character, reusable visual model-sheet prompt for this run."""
+    name = str(character.get("name", "")).strip()
+    description = str(character.get("visual_description", "")).strip()
+    role = str(character.get("role", "")).strip()
+    if not name or not description:
+        raise ValueError("A character reference requires a name and distinctive visual description")
+    style = visual_style.strip() or (
+        "polished expressive 2D stickman cartoon, pale round head, clean bold outlines, "
+        "consistent illustrated style, subtle 2D cel shading"
+    )
+    return f"""Create ONE clean character identity reference image for a recurring character in a vertical animated comedy.
+CHARACTER NAME (identity label for this prompt only): {name}
+CANONICAL APPEARANCE (mandatory, reproduce exactly): {description}
+CHARACTER ROLE: {role or "main cast member"}
+STYLE LOCK: {style}. Clearly hand-drawn 2D cartoon, never photorealistic or 3D.
+COMPOSITION: Show this ONE character alone, full body from head to shoes, facing slightly three-quarter toward camera, neutral relaxed standing pose, arms slightly away from torso so the outfit is visible. Keep the head, face, body proportions, clothing, footwear, accessories and distinctive features large, sharp and unobstructed.
+BACKGROUND: plain, quiet, light neutral illustrated background with no props and no other people. This reference is for preserving the exact character identity across many later scenes.
+STRICT RULES: one character only; no second person; no collage; no contact sheet; no multiple views; no labels; no text; no speech bubbles; no watermark; do not invent or omit clothing or accessories."""
+
+
+def render_character_reference_image(
+    character: dict,
+    provider_router: Callable[[str, list[tuple[str, bytes, str]] | None], bytes],
+    output_path: str | Path | None = None,
+    visual_style: str = "",
+    width: int = 576,
+    height: int = 1024,
+) -> tuple[bytes, dict]:
+    """Generate and validate one canonical character portrait before any story scene."""
+    prompt = build_character_reference_prompt(character, visual_style)
+    raw = provider_router(prompt, None)
+    inspection = inspect_image(raw)
+    if not inspection.valid:
+        raise RuntimeError(
+            f"Character reference for {character.get('name', 'unknown')} failed inspection: "
+            + "; ".join(inspection.reasons)
+        )
+    normalized = normalize_portrait(raw, width=width, height=height)
+    final_check = inspect_image(normalized)
+    if not final_check.valid:
+        raise RuntimeError("Normalized character reference failed inspection: " + "; ".join(final_check.reasons))
+    if output_path is not None:
+        path = Path(output_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(path.suffix + ".tmp")
+        temp.write_bytes(normalized)
+        temp.replace(path)
+    return normalized, {
+        "character": str(character.get("name", "")),
+        "prompt": prompt,
+        "final_inspection": final_check.to_dict(),
+        "human_visual_approval_required": True,
+    }
 
 
 def inspect_image(image_bytes: bytes, min_bytes: int = 2_048) -> ImageInspection:

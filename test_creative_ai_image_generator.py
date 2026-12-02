@@ -4,7 +4,8 @@ from PIL import Image, ImageDraw
 
 from creative_ai_image_generator import (
     ImageGenerationBrief, build_image_prompt, inspect_image,
-    normalize_portrait, render_scene,
+    normalize_portrait, render_scene, build_character_reference_prompt,
+    render_character_reference_image,
 )
 
 
@@ -41,6 +42,8 @@ class CreativeAIImageTests(unittest.TestCase):
         self.assertIn(self.brief.narration_beat, prompt)
         self.assertIn("CONTINUITY STATE", prompt)
         self.assertIn("ZERO TEXT", prompt)
+        self.assertIn("FULL CAST IDENTITY LOCK", prompt)
+        self.assertIn("CHARACTERS VISIBLE IN THIS FRAME", prompt)
 
     def test_rejects_corrupt_and_tiny_images(self):
         self.assertFalse(inspect_image(b"not an image").valid)
@@ -73,6 +76,35 @@ class CreativeAIImageTests(unittest.TestCase):
             self.assertTrue(target.exists())
             self.assertEqual(target.read_bytes(), rendered)
             self.assertFalse(target.with_suffix(".png.tmp").exists())
+
+    def test_character_reference_prompt_is_single_full_body_identity_sheet(self):
+        character = {"name": "Milo", "role": "protagonist",
+                     "visual_description": "pale round head, tiny freckles, dark green hoodie, orange trainers"}
+        prompt = build_character_reference_prompt(character)
+        self.assertIn("Milo", prompt)
+        self.assertIn("tiny freckles", prompt)
+        self.assertIn("full body from head to shoes", prompt)
+        self.assertIn("one character only", prompt)
+        self.assertIn("no collage", prompt)
+
+    def test_character_reference_is_rendered_and_saved_before_scenes(self):
+        import tempfile
+        from pathlib import Path
+        character = {"name": "Milo", "role": "protagonist",
+                     "visual_description": "pale round head, dark green hoodie"}
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "character_references" / "milo.png"
+            calls = []
+            blob, meta = render_character_reference_image(
+                character, lambda prompt, refs: (calls.append((prompt, refs)) or fixture_image()),
+                output_path=target,
+            )
+            self.assertEqual(len(calls), 1)
+            self.assertIsNone(calls[0][1])
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), blob)
+            self.assertEqual(meta["character"], "Milo")
+            self.assertTrue(meta["final_inspection"]["valid"])
 
 
 if __name__ == "__main__":
