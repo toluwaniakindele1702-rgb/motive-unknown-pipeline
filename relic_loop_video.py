@@ -165,7 +165,7 @@ def _visible_characters_for_scene(beat: str, speaker: str, characters: list[dict
     selected = []
     for character in characters:
         name = str(character.get("name", "")).strip()
-        if name and re.search(r"(?<!\\w)" + re.escape(name.casefold()) + r"(?!\\w)", text):
+        if name and re.search(r"(?<!\w)" + re.escape(name.casefold()) + r"(?!\w)", text):
             selected.append(name)
     names = [str(item.get("name", "")).strip() for item in characters if str(item.get("name", "")).strip()]
     if speaker in names and speaker not in selected:

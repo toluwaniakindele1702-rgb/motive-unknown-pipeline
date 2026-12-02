@@ -79,7 +79,7 @@ def build_image_prompt(brief: ImageGenerationBrief, refinement: int = 0) -> str:
         "simplify competing background detail; sharpen the silhouette; preserve the exact beat."
         if refinement else ""
     )
-    cast_lock = "\\n".join("- " + item for item in brief.character_identities if item.strip())
+    cast_lock = "\n".join("- " + item for item in brief.character_identities if item.strip())
     visible_cast = ", ".join(brief.visible_characters) or "the character(s) explicitly required by the exact narration moment"
     return f"""Create ONE finished story frame for Chispa-Pifia, scene {brief.scene_number}.
 CANONICAL CHARACTER LOCK: {brief.protagonist_identity.strip()}. This is a fixed model sheet.
