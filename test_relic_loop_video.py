@@ -37,7 +37,9 @@ class RelicLoopVideoTests(unittest.TestCase):
         second = " ".join(["Jade"] * 95)
         valid = {"title": "A Story", "narration": first + " " + second,
                  "protagonist": "Milo", "supporting_characters": ["Jade"], "setting": "A shop",
-                 "characters": [{"name": "Milo", "gender": "male"}, {"name": "Jade", "gender": "female"}],
+                 "characters": [
+                     {"name": "Milo", "gender": "male", "visual_description": "red hoodie, black trousers, round glasses"},
+                     {"name": "Jade", "gender": "female", "visual_description": "yellow jacket, curly hair, blue shoes"}],
                  "script": [{"type": "dialogue", "speaker": "Milo", "text": first},
                             {"type": "dialogue", "speaker": "Jade", "text": second}]}
         with patch("relic_loop_video.generate_story",
@@ -84,8 +86,8 @@ class RelicLoopVideoTests(unittest.TestCase):
             "title": "Two Voices", "narration": narration, "protagonist": "Milo",
             "supporting_characters": ["Jade"], "setting": "A room",
             "characters": [
-                {"name": "Milo", "gender": "male", "role": "protagonist", "voice_style": "calm"},
-                {"name": "Jade", "gender": "female", "role": "friend", "voice_style": "quick"},
+                {"name": "Milo", "gender": "male", "role": "protagonist", "voice_style": "calm", "visual_description": "red hoodie, black trousers, round glasses"},
+                {"name": "Jade", "gender": "female", "role": "friend", "voice_style": "quick", "visual_description": "yellow jacket, curly hair, blue shoes"},
             ],
             "script": [
                 {"type": "dialogue", "speaker": "Milo", "text": "Milo said hello."},
