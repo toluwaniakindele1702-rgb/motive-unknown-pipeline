@@ -20,6 +20,11 @@ permissions:
   pull-requests: write
   actions: write
 
+# Avoid concurrent production jobs competing for provider rate limits and shared cache state.
+concurrency:
+  group: relic-loop-production-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   produce-video:
     runs-on: ubuntu-latest
