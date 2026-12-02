@@ -34,7 +34,10 @@ class CreativeAITests(unittest.TestCase):
             "protagonist": "Milo",
             "supporting_characters": ["A neighbour", "", "Extra"],
             "setting": "A shop",
-            "characters": [{"name": "Milo", "gender": "male"}, {"name": "A neighbour", "gender": "female"}],
+            "characters": [
+                {"name": "Milo", "gender": "male", "visual_description": "red hoodie, black trousers, round glasses"},
+                {"name": "A neighbour", "gender": "female", "visual_description": "yellow coat, curly hair, green boots"},
+            ],
             "script": [
                 {"type": "dialogue", "speaker": "Milo", "text": first},
                 {"type": "dialogue", "speaker": "A neighbour", "text": second},
@@ -50,7 +53,10 @@ class CreativeAITests(unittest.TestCase):
         narration = first + " " + second
         story = validate_story({
             "title": "At the limit", "narration": narration,
-            "characters": [{"name": "Milo", "gender": "male"}, {"name": "Jade", "gender": "female"}],
+            "characters": [
+                {"name": "Milo", "gender": "male", "visual_description": "red hoodie, black trousers, round glasses"},
+                {"name": "Jade", "gender": "female", "visual_description": "yellow jacket, curly hair, blue shoes"},
+            ],
             "script": [{"type": "dialogue", "speaker": "Milo", "text": first},
                        {"type": "dialogue", "speaker": "Jade", "text": second}],
         })
