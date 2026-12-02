@@ -311,7 +311,8 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
         except ValueError as exc:
             if not any(marker in str(exc) for marker in (
                 "words; expected", "Structured script", "Dialogue speaker",
-                "declared cast", "at least two named characters", "at least two declared characters", "no more than 18 spoken turns"
+                "declared cast", "at least two named characters", "at least two declared characters",
+                "no more than 18 spoken turns", "visual_description"
             )):
                 raise
             last_error = exc
@@ -323,7 +324,8 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
                   recent_story_summaries: list[str] | None = None) -> dict:
     """Generate a complete local MP4, review it, and save an auditable run package."""
     started = time.time()
-    run_id = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    # Include microseconds so overlapping/manual and scheduled runs never collide on one output folder.
+    run_id = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + f"-{time.time_ns() % 1_000_000:06d}"
     run_dir = OUT_ROOT / run_id
     image_dir = run_dir / "images"
     image_dir.mkdir(parents=True, exist_ok=False)
