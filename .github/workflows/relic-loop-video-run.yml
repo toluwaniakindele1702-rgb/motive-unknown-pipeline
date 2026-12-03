@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   produce-video:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -40,8 +40,10 @@ jobs:
       - name: Install system media tools
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo timeout 600 apt-get update
-            sudo timeout 600 apt-get install -y ffmpeg
+            sudo timeout 1800 apt-get update
+            sudo timeout 1800 apt-get install -y --no-install-recommends ffmpeg
+            command -v ffmpeg >/dev/null
+            command -v ffprobe >/dev/null
           else
             ffmpeg -version | head -n 1
           fi
