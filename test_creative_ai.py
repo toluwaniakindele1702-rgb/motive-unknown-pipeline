@@ -172,6 +172,17 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("CHARACTER LOCK", directive)
         self.assertIn("book stays in left hand", directive)
 
+    def test_parse_json_object_accepts_fenced_and_prose_wrapped_json(self):
+        expected = {"title": "A test", "dialogue": []}
+        self.assertEqual(parse_json_object('\\`\\`\\`json\\n{"title":"A test","dialogue":[]}\\n\\`\\`\\`'), expected)
+        self.assertEqual(parse_json_object('Here is the result: {"title":"A test","dialogue":[]} Done.'), expected)
+
+    def test_parse_json_object_rejects_missing_or_invalid_json(self):
+        with self.assertRaises(ValueError):
+            parse_json_object("The model returned commentary but no object.")
+        with self.assertRaises(ValueError):
+            parse_json_object('Prefix {"title": } suffix')
+
 
 if __name__ == "__main__":
     unittest.main()
