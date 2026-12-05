@@ -99,7 +99,7 @@ class CreativeAITests(unittest.TestCase):
         first = " ".join(f"word{i}" for i in range(95))
         second = " ".join(f"term{i}" for i in range(95))
         payload = {
-            "title": "A Queue Disaster", "narration": narration,
+            "title": "A Queue Disaster", "narration": first + " " + second,
             "characters": [
                 {"name": "Milo", "gender": "male", "visual_description": "red jacket"},
                 {"name": "Jade", "gender": "female", "visual_description": "blue coat"},
