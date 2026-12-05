@@ -152,10 +152,30 @@ def revise_patch(failure_context: str, source_files: Mapping[str, str],
         raise RuntimeError("GROQ_API_KEY is required to revise a repair patch")
     from groq import Groq
     client = Groq(api_key=key)
-    safe_sources = {
-        name: str(content)[:MAX_SOURCE_CHARS]
-        for name, content in source_files.items() if name in ALLOWED
+    priority = {
+        "relic_loop_video.py": 0, "maintenance_ai.py": 1,
+        "test_relic_loop_video.py": 2, "test_maintenance_ai.py": 3,
+        "quality_ai_media.py": 4, "quality_ai.py": 5,
+        "creative_ai.py": 6, "creative_ai_image_generator.py": 7,
     }
+    safe_sources = {}
+    remaining = MAX_TOTAL_SOURCE_CHARS
+    for name, content in sorted(source_files.items(), key=lambda item: priority.get(item[0], 99)):
+        if name not in ALLOWED or remaining <= 0:
+            continue
+        excerpt = str(content)
+        if name == "relic_loop_video.py" and len(excerpt) > MAX_SOURCE_CHARS:
+            anchor = excerpt.find("async def _synthesize_voice")
+            if anchor >= 0:
+                excerpt = excerpt[max(0, anchor - 1200):anchor + MAX_SOURCE_CHARS - 1200]
+        elif name == "maintenance_ai.py" and len(excerpt) > MAX_SOURCE_CHARS:
+            anchor = excerpt.find("def propose_repair")
+            if anchor >= 0:
+                excerpt = excerpt[max(0, anchor - 1000):anchor + MAX_SOURCE_CHARS - 1000]
+        excerpt = excerpt[:min(MAX_SOURCE_CHARS, remaining)]
+        if excerpt:
+            safe_sources[name] = excerpt
+            remaining -= len(excerpt)
     system = """Correct your failed repair patch. Return JSON only: {"patch":"..."}.
 The patch must be a standard git unified diff accepted by git apply. For every changed file include:
 diff --git a/path b/path
@@ -165,11 +185,11 @@ diff --git a/path b/path
 ...
 Never use *** Begin Patch, *** End Patch, *** End of File ***, markdown fences, abbreviated hunks, or repeated file headers. Use accurate hunk counts and context. Only modify existing allowlisted Python files present in source_files. Keep the fix minimal. Never weaken tests or alter workflows, credentials, publishing, or production controls. If no safe valid patch is possible, return an empty patch."""
     user = json.dumps({
-        "failure_context": redact(failure_context),
+        "failure_context": redact(failure_context)[:MAX_FAILURE_CONTEXT_CHARS],
         "source_files": safe_sources,
-        "diagnosis": str(proposal.get("diagnosis", ""))[:3000],
-        "rejected_patch": str(proposal.get("patch", ""))[:12000],
-        "validation_error": validation_error[:3000],
+        "diagnosis": str(proposal.get("diagnosis", ""))[:2000],
+        "rejected_patch": str(proposal.get("patch", ""))[:4000],
+        "validation_error": validation_error[:1500],
     }, ensure_ascii=False)
     response = client.chat.completions.create(
         model=os.getenv("MAINTENANCE_AI_MODEL", "openai/gpt-oss-120b"),
