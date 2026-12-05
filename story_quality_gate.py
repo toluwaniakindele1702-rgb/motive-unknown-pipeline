@@ -52,7 +52,7 @@ def review_story(client:Any, model:str, story:dict)->dict:
     issues=[str(x).strip() for x in issues if str(x).strip()][:8] if isinstance(issues,list) else []
     brief=str(data.get("rewrite_brief","")).strip()
     critical=[normalized[k] for k in ("opening_hook","open_loop","escalation","mid_story_rehook","originality","voiceover_naturalness","pacing","payoff")]
-    verdict="revise" if any(x is None or x<7 for x in critical) or data.get("verdict")=="revise" else "ready"
+    verdict="revise" if any(x is None or x<8 for x in critical) or data.get("verdict")=="revise" else "ready"
     return {"scores":normalized,"overall_score":round(overall,1) if overall is not None else None,"issues":issues,"rewrite_brief":brief,"verdict":verdict}
 
 def coach_feedback(review:dict)->dict:
