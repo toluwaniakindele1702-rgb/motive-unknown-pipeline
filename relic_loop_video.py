@@ -371,7 +371,7 @@ def _write_ffmpeg_concat_manifest(segment_paths: list[Path], manifest_path: Path
     entries = [f"file '{path.as_posix()}'" for path in segment_paths]
     if not entries:
         raise ValueError("Cannot create an FFmpeg concat manifest without audio segments")
-    manifest_path.write_text("\\n".join(entries) + "\\n", encoding="utf-8")
+    manifest_path.write_text(chr(10).join(entries) + chr(10), encoding="utf-8")
 
 
 async def _synthesize_voice(dialogue: list[dict], characters: list[dict], target: Path) -> tuple[str, list[dict], dict]:
