@@ -7,6 +7,8 @@ on:
       - "relic_loop_pipeline.py"
       - "test_relic_loop_pipeline.py"
       - "creative_ai.py"
+      - "test_creative_ai.py"
+      - "test_maintenance_ai.py"
       - "quality_ai.py"
       - "quality_ai_media.py"
       - "maintenance_ai.py"
