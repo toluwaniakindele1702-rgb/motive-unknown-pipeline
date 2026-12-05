@@ -18,7 +18,7 @@ class CreativeBrief:
     hook_style: str = ""
     duration_seconds: tuple[int, int] = (50, 90)
     target_words: tuple[int, int] = (180, 215)
-    protagonist: str = "one expressive 2D stickman"
+    protagonist: str = "two distinctive stylized cartoon characters with expressive faces and full-body acting"
     visual_style: str = (
         "consistent expressive 2D stickman cartoon; pale round head, simple "
         "readable face, clean bold outlines, stable proportions and outfit; "
