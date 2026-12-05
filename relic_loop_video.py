@@ -366,6 +366,14 @@ def _synthesize_qwen_audio(text: str, target: Path, api_key: str) -> tuple[str, 
                 pass
 
 
+def _write_ffmpeg_concat_manifest(segment_paths: list[Path], manifest_path: Path) -> None:
+    """Write one valid FFmpeg concat-demuxer entry per line."""
+    entries = [f"file '{path.as_posix()}'" for path in segment_paths]
+    if not entries:
+        raise ValueError("Cannot create an FFmpeg concat manifest without audio segments")
+    manifest_path.write_text("\\n".join(entries) + "\\n", encoding="utf-8")
+
+
 async def _synthesize_voice(dialogue: list[dict], characters: list[dict], target: Path) -> tuple[str, list[dict], dict]:
     """Synthesize every character turn with a distinct, stable voice and delivery."""
     import sys
@@ -429,7 +437,7 @@ async def _synthesize_voice(dialogue: list[dict], characters: list[dict], target
             voice_log[speaker] = {k: profile[k] for k in ("voice", "rate", "pitch", "style")}
             print(f"[VOICE] Turn {index}/{len(dialogue)}: {speaker} -> {profile['voice']} ({profile['style']})")
         concat_list = temp_dir / "segments.txt"
-        concat_list.write_text("".join(f"file '{p.as_posix()}'\\n" for p in segment_paths), encoding="utf-8")
+        _write_ffmpeg_concat_manifest(segment_paths, concat_list)
         _run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
               "-f", "concat", "-safe", "0", "-i", str(concat_list),
               "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(target)], timeout=360)
