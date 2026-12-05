@@ -17,7 +17,7 @@ shows rather than explains; has a clear character want; escalates through 3+ con
 includes a genuine mid-story rehook and ends with a concise payoff/callback. Avoid vague mysteries, fake stakes, random twists,
 moralizing, generic AI phrases, over-explaining and predictable "it was all a dream" endings.
 Return JSON only: {"scores":{...},"overall_score":number,"issues":["..."],"rewrite_brief":"...","verdict":"revise|ready"}.
-If any key dimension (opening hook, open loop, escalation, mid-story rehook, voiceover naturalness, payoff, pacing or originality) is below 7, verdict revise.
+A candidate is not ready unless opening hook, open loop, escalation, mid-story rehook, originality, voiceover naturalness, pacing and payoff each score at least 8/10. A merely acceptable script is not a good-enough script.
 The rewrite brief should list concrete fixes, preserve the premise if promising, and never add filler.
 Do not decide production/upload. Review is advisory; production must proceed after bounded rewrite attempts."""
 DIMENSIONS=("opening_hook","open_loop","clarity","escalation","mid_story_rehook","originality","character_voice","voiceover_naturalness","pacing","payoff","rewatchability")
@@ -61,8 +61,8 @@ def coach_feedback(review:dict)->dict:
     return {"overall_score":review.get("overall_score"),"strengths":[],"improvements":review.get("issues",[])+low,
       "continuity_notes":[],"pacing_notes":[review.get("rewrite_brief","")],"story_notes":["Story Quality AI notes: "+review.get("rewrite_brief","")]}
 
-def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2,
-                   candidate_count:int=2)->tuple[dict,list[dict],dict]:
+def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=3,
+                   candidate_count:int=3)->tuple[dict,list[dict],dict]:
     """Generate and score multiple candidates, select the strongest, then coach/rewrite."""
     history=[]
     candidates=[]
@@ -92,20 +92,31 @@ def run_story_gate(client:Any, model:str, generate, feedback, max_rewrites:int=2
         _,story,review=candidates[0]
         return story,history,feedback
 
+    best_story, best_review = story, review
     for attempt in range(max(0,int(max_rewrites))):
         if review["verdict"]=="ready":
             break
         feedback=coach_feedback(review)
-        story=generate(feedback)
+        candidate=generate(feedback)
         try:
-            review=review_story(client,model,story)
-            history.append({"rewrite_attempt":attempt+1,**review})
+            candidate_review=review_story(client,model,candidate)
+            history.append({"rewrite_attempt":attempt+1,**candidate_review})
+            candidate_score=candidate_review.get("overall_score")
+            best_score=best_review.get("overall_score") if best_review else None
+            if candidate_score is not None and (best_score is None or candidate_score > best_score):
+                best_story, best_review = candidate, candidate_review
+            story, review = candidate, candidate_review
         except Exception as exc:
             history.append({"rewrite_attempt":attempt+1,
                             "review_unavailable":type(exc).__name__+": "+str(exc)[:400],
                             "advisory_fallback":True})
             break
-    return story,history,feedback
+    # Never replace the strongest measured draft with a weaker rewrite.
+    if best_review is not None:
+        history.append({"selection":"best_scored_candidate",
+                        "selected_overall_score":best_review.get("overall_score"),
+                        "selected_verdict":best_review.get("verdict")})
+    return best_story,history,feedback
 
 def self_test():
     sample={"scores":{"opening_hook":5,"clarity":8,"escalation":6,"originality":6,"character_voice":8,"pacing":5,"payoff":6,"rewatchability":6},"issues":["Weak hook"],"rewrite_brief":"Start with the problem.","verdict":"revise"}
