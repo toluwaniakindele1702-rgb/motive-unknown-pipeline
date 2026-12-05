@@ -125,6 +125,46 @@ def propose_repair(failure_context: str, source_files: Mapping[str, str], client
             "risks": [str(x)[:500] for x in raw.get("risks", [])[:12]] if isinstance(raw.get("risks", []), list) else [],
             "deployment": "not_performed", "production_touched": False}
 
+def revise_patch(failure_context: str, source_files: Mapping[str, str],
+                 proposal: Mapping[str, object], validation_error: str) -> str:
+    """Ask Maintenance AI once to correct a malformed or unapplicable unified diff."""
+    key = os.getenv("GROQ_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("GROQ_API_KEY is required to revise a repair patch")
+    from groq import Groq
+    client = Groq(api_key=key)
+    safe_sources = {
+        name: str(content)[:MAX_SOURCE_CHARS]
+        for name, content in source_files.items() if name in ALLOWED
+    }
+    system = """Correct your failed repair patch. Return JSON only: {"patch":"..."}.
+The patch must be a standard git unified diff accepted by git apply. For every changed file include:
+diff --git a/path b/path
+--- a/path
++++ b/path
+@@ -oldline,oldcount +newline,newcount @@
+...
+Never use *** Begin Patch, *** End Patch, *** End of File ***, markdown fences, abbreviated hunks, or repeated file headers. Use accurate hunk counts and context. Only modify existing allowlisted Python files present in source_files. Keep the fix minimal. Never weaken tests or alter workflows, credentials, publishing, or production controls. If no safe valid patch is possible, return an empty patch."""
+    user = json.dumps({
+        "failure_context": redact(failure_context),
+        "source_files": safe_sources,
+        "diagnosis": str(proposal.get("diagnosis", ""))[:3000],
+        "rejected_patch": str(proposal.get("patch", ""))[:12000],
+        "validation_error": validation_error[:3000],
+    }, ensure_ascii=False)
+    response = client.chat.completions.create(
+        model=os.getenv("MAINTENANCE_AI_MODEL", "openai/gpt-oss-120b"),
+        temperature=0,
+        response_format={"type": "json_object"},
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+    )
+    result = json.loads(response.choices[0].message.content or "{}")
+    patch = result.get("patch", "") if isinstance(result, dict) else ""
+    if not isinstance(patch, str):
+        raise ValueError("Revised patch field must be a string")
+    return patch.strip()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, help="JSON file containing failure_context and source_files")
@@ -133,7 +173,28 @@ def main():
     payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
     proposal = propose_repair(payload.get("failure_context", ""), payload.get("source_files", {}))
     if proposal["repairable"] and proposal["category"] == "code_bug" and proposal["confidence"] >= 0.8 and proposal["patch"].strip():
-        proposal["validation"] = validate_patch_in_sandbox(Path.cwd(), proposal["patch"])
+        try:
+            proposal["validation"] = validate_patch_in_sandbox(Path.cwd(), proposal["patch"])
+        except Exception as first_error:
+            # A malformed model diff gets one constrained correction attempt.
+            try:
+                revised = revise_patch(
+                    payload.get("failure_context", ""), payload.get("source_files", {}),
+                    proposal, str(first_error),
+                )
+                if not revised:
+                    raise ValueError("Repair model returned an empty revised patch")
+                proposal["patch"] = revised
+                proposal["validation"] = validate_patch_in_sandbox(Path.cwd(), revised)
+                proposal["patch_revision_attempted"] = True
+            except Exception as revision_error:
+                proposal["validation"] = {
+                    "valid": False,
+                    "reason": f"Initial patch rejected: {first_error}; revised patch rejected: {revision_error}",
+                    "sandbox_only": True,
+                    "deployed": False,
+                }
+                proposal["patch_revision_attempted"] = True
     else:
         proposal["validation"] = {"valid": False, "reason": "No high-confidence code repair proposed"}
     Path(args.output).write_text(json.dumps(proposal, indent=2), encoding="utf-8")
