@@ -135,7 +135,7 @@ jobs:
           logs = Path("maintenance_failure_logs.txt").read_text(encoding="utf-8", errors="replace")
           names = ["creative_ai.py", "creative_ai_image_generator.py", "quality_ai.py",
                    "quality_ai_media.py", "maintenance_ai.py", "relic_loop_video.py",
-                   "test_relic_loop_video.py", "test_maintenance_ai.py"]
+                   "test_relic_loop_video.py", "test_creative_ai.py", "test_maintenance_ai.py"]
           sources = {name: Path(name).read_text(encoding="utf-8")[:50000]
                      for name in names if Path(name).is_file()}
           payload = {"failure_context": report_text + "\n\nFAILED WORKFLOW LOGS:\n" + logs[-30000:],
