@@ -140,15 +140,39 @@ def word_count(text: str) -> int:
 
 
 def parse_json_object(raw: str) -> dict[str, Any]:
-    text = (raw or "").strip()
-    text = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", text, flags=re.I)
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("Creative AI returned no JSON object")
-    result = json.loads(text[start:end + 1])
-    if not isinstance(result, dict):
-        raise ValueError("Creative AI response must be a JSON object")
-    return result
+    """Extract one JSON object from plain, fenced, or prose-wrapped model output."""
+    if isinstance(raw, list):
+        raw = "".join(
+            str(part.get("text", "")) if isinstance(part, Mapping) else str(part)
+            for part in raw
+        )
+    text = str(raw or "").strip().lstrip("\ufeff")
+    if not text:
+        raise ValueError("Creative AI returned an empty response")
+
+    # Remove a surrounding Markdown fence without assuming it is the only text.
+    unfenced = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text, flags=re.I).strip()
+    decoder = json.JSONDecoder()
+    for candidate in (unfenced, text):
+        start = candidate.find("{")
+        if start < 0:
+            continue
+        try:
+            value, _ = decoder.raw_decode(candidate[start:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+
+    # Also accept a complete JSON document when it has no object prefix.
+    for candidate in (unfenced, text):
+        try:
+            value = json.loads(candidate)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError("Creative AI response did not contain a valid JSON object")
 
 
 def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None) -> dict[str, Any]:
@@ -346,9 +370,9 @@ def generate_story(
             try:
                 return validate_story(parse_json_object(content), brief)
             except (ValueError, json.JSONDecodeError) as exc:
-                incomplete = any(term in str(exc).lower() for term in (
-                    "no json object", "unterminated", "expecting value", "expecting ',' delimiter",
-                    "expecting property name", "end of",
+                incomplete = isinstance(exc, json.JSONDecodeError) or any(term in str(exc).lower() for term in (
+                    "no json object", "valid json object", "unterminated", "expecting value",
+                    "expecting ',' delimiter", "expecting property name", "end of",
                 ))
                 if incomplete:
                     last_error = exc
