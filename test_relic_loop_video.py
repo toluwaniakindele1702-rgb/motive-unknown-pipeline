@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import sys
-from relic_loop_video import _synthesize_voice, split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
+from relic_loop_video import _synthesize_voice, _write_ffmpeg_concat_manifest, split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions, _motion_expression
 
@@ -38,6 +38,19 @@ def _dialogue_fixture():
             "dialogue": turns, "narration": " ".join(lines)}
 
 class RelicLoopVideoTests(unittest.TestCase):
+    def test_ffmpeg_concat_manifest_uses_real_line_breaks(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            segments = [root / "turn_001.mp3", root / "turn_002.mp3"]
+            manifest = root / "segments.txt"
+            _write_ffmpeg_concat_manifest(segments, manifest)
+            content = manifest.read_text(encoding="utf-8")
+            self.assertEqual(content.splitlines(), [f"file '{segments[0].as_posix()}'", f"file '{segments[1].as_posix()}'"])
+            self.assertTrue(content.endswith("\\n"))
+            self.assertNotIn("\\\\n", content)
+
+
     def test_each_dialogue_character_gets_a_distinct_voice_and_delivery(self):
         class FakeCommunicate:
             def __init__(self, text, voice, rate, pitch):
