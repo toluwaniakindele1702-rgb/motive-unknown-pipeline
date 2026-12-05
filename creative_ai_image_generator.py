@@ -25,9 +25,10 @@ class ImageGenerationBrief:
     protagonist_identity: str
     setting: str
     visual_style: str = (
-        "polished expressive 2D stickman cartoon; pale round head; stable face, "
-        "proportions and outfit; clean bold outlines; illustrated props and background; "
-        "subtle 2D cel shading; cinematic but clearly hand-drawn"
+        "polished expressive 2D animated sitcom; stable distinctive character models; "
+        "expressive facial animation and full-body acting; detailed everyday environments; "
+        "layered depth, strong staging, dynamic perspective and cinematic 2D lighting; "
+        "clearly hand-drawn, never a comic strip or storyboard panel"
     )
     previous_scene_state: str = ""
     shot_direction: str = "medium vertical 9:16 action shot, strong readable silhouette"
@@ -37,6 +38,7 @@ class ImageGenerationBrief:
     avoid: tuple[str, ...] = (
         "photorealism", "3D CGI", "live action", "anime", "character redesign",
         "extra limbs or fingers", "duplicate characters", "collage", "split panels",
+        "comic-book layout", "comic strip", "storyboard sheet", "speech bubbles",
         "captions", "letters", "numbers", "logos", "watermarks", "unrelated props",
     )
 
@@ -104,6 +106,9 @@ of object ownership, prop state, clothing, location, lighting direction and scre
 ZERO TEXT: no captions, typography, words, letters, numbers, symbols, speech bubbles, logos,
 watermarks, labels, readable signs or interface elements anywhere.
 STRICTLY AVOID: {", ".join(brief.avoid)}.
+This is a frame from a flowing animated comedy scene, not a comic panel. Prioritize physical
+acting, interaction between characters, readable movement, and a changing environment.
+Do not place the speaker alone in a repetitive centered portrait unless the exact beat demands it.
 {refinement_note}
 Return only the image, not a contact sheet, storyboard, collage, model sheet or multiple panels."""
 
