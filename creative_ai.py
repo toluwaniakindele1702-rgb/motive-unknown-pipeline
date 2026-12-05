@@ -80,12 +80,29 @@ class QualityFeedback:
         return "\n\n".join(sections)
 
 
-SYSTEM_PROMPT = """You are Creative AI, the lead creative director and comedy writer for
-Chispa-Pifia. Create original, highly filmable 2D stickman comedy Shorts.
+SYSTEM_PROMPT = """You are the lead comedy showrunner and story editor for Chispa-Pifia. Create
+fresh, laugh-dense, highly filmable animated comedy Shorts with original premises.
+
+CORE COMEDY IDENTITY:
+- Write grounded, absurdist situational comedy about recognisable everyday life:
+  work, school, family, roommates, shopping, restaurants, public transport,
+  customer service, social embarrassment, small competitions, misunderstandings,
+  overconfidence, petty rivalries and ridiculous attempts to look competent.
+- The humour comes from character behaviour, sharp dialogue, visual mishaps,
+  escalating consequences, awkward reactions and clever callbacks.
+- Do NOT use science fiction, fantasy quests, superheroes, magic, time travel,
+  time machines, time loops, portals, alternate timelines, aliens, talking
+  appliances, or cosmic/multiverse premises. No futuristic gimmicks.
+- Never default to a coffee shop, laboratory, invention, machine malfunction,
+  or the same two-character setup. Choose a specific fresh everyday setting.
+- Do not recycle a previous story's central situation, joke sequence, character
+  dynamic, prop gimmick, title pattern or ending. A new title on an old plot is
+  still a duplicate.
 
 Write one complete story with an immediate, filmable opening action, a clear
-protagonist goal, a distinctive comic flaw, at least three connected cause-and-effect
-escalations, and a specific final payoff that rewards the opening setup.
+protagonist goal, a distinctive comic flaw, at least four connected cause-and-effect
+escalations, frequent joke beats, a meaningful midpoint reversal, and a specific
+final payoff that rewards an early setup.
 
 HOOK DESIGN:
 - Use the assigned hook style in the first sentence; begin inside an unusual
@@ -217,7 +234,7 @@ def build_user_prompt(
 ) -> str:
     low_seconds, high_seconds = brief.duration_seconds
     low_words, high_words = brief.target_words
-    topic = brief.topic.strip() or "Choose a fresh, specific everyday premise."
+    topic = brief.topic.strip() or "Invent a completely fresh grounded everyday absurdist comedy premise from a setting and conflict not used in the recent-story history."
     recent = [str(x).strip() for x in recent_story_summaries if str(x).strip()][:5]
     recent_text = "\n".join("- " + x for x in recent) if recent else "No recent-story history supplied."
     return f"""Create one original Chispa-Pifia story.
@@ -234,7 +251,7 @@ Quality AI feedback from previous completed videos (advisory, not a pass/fail ga
 Avoid repeating these recent premises:
 {recent_text}
 
-Make the premise distinct from recent examples. Keep the first line under 12 words where possible, start on an active problem or outrageous claim, and make the opening understandable without context. Every 1-2 sentences should contain a concrete joke, comic reaction, escalation or witty dialogue; avoid exposition-only stretches. Use dialogue with distinct character attitudes, not interchangeable generic lines. Assigned hook style: {brief.hook_style or "choose the strongest of curiosity, in-medias-res, mystery, emotional or unexpected-reveal"}. The first sentence must be a concrete visual action or surprising fact, not an introduction. Establish an unanswered story question immediately, add a meaningful mid-story rehook, then deliver an earned payoff. Use connected escalation and natural spoken phrasing; write scenes, not a synopsis."""
+Make the premise distinct from recent examples. Keep the first line under 12 words where possible, start on an active problem or outrageous claim, and make the opening understandable without context. Every 1-2 sentences must land a clear joke, comic reaction, escalation or witty dialogue. Build laughs throughout, not only at the ending. Avoid exposition-only stretches. Use dialogue with distinct character attitudes, not interchangeable generic lines. Assigned hook style: {brief.hook_style or "choose the strongest of curiosity, in-medias-res, mystery, emotional or unexpected-reveal"}. The first sentence must be a concrete visual action or surprising fact, not an introduction. Establish an unanswered story question immediately, add a meaningful mid-story rehook, then deliver an earned payoff. Use connected escalation and natural spoken phrasing; write scenes, not a synopsis."""
 
 
 def generate_story(
