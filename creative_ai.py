@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Creative AI component for Relic Loop.
+"""Creative AI component for Relic Loop.\n\nResponse handling includes schema-aware retries for malformed LLM output.
 
 Generates original, filmable stickman-comedy stories and incorporates Quality AI
 feedback as advisory context. Quality feedback never acts as a production gate.
