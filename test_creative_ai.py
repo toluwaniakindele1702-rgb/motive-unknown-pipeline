@@ -24,9 +24,9 @@ class CreativeAITests(unittest.TestCase):
         self.assertIn("1/10", prompt)
 
     def test_story_schema_and_word_count(self):
-        narration = " ".join(f"word{i}" for i in range(190))
         first = " ".join(f"word{i}" for i in range(95))
         second = " ".join(f"term{i}" for i in range(95))
+        narration = first + " " + second
         narration = first + " " + second
         story = validate_story({
             "title": "A test story",
