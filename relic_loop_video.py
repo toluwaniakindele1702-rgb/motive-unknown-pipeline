@@ -366,92 +366,80 @@ def _synthesize_qwen_audio(text: str, target: Path, api_key: str) -> tuple[str, 
                 pass
 
 
-async def _synthesize_voice(text: str, target: Path) -> tuple[str, list[dict]]:
-    """Try Magpie male voice, then Qwen male voice, then Edge's male narrator."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    magpie_key = os.getenv("MAGPIE_TTS_API", "").strip()
-    if magpie_key:
-        voice = os.getenv("MAGPIE_TTS_VOICE", "Magpie-Multilingual.EN-US.Jason").strip()
-        endpoint = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize"
-        form = {"text": (None, text), "language": (None, "en-US"), "voice": (None, voice),
-                "encoding": (None, "LINEAR_PCM"), "sample_rate_hz": (None, "22050")}
-        try:
-            if len(text) > 2000:
-                raise ValueError("Magpie allows up to 2,000 normalized characters per request.")
-            response = requests.post(endpoint, headers={"Authorization": f"Bearer {magpie_key}"},
-                                     files=form, timeout=180)
-            if not response.ok:
-                raise RuntimeError(f"NVIDIA Magpie HTTP {response.status_code}: {response.text[:900]}")
-            if not response.content.startswith(b"RIFF") or b"WAVE" not in response.content[:16]:
-                raise RuntimeError("NVIDIA Magpie did not return a valid WAV file.")
-            target.write_bytes(response.content)
-            duration = _duration(target)
-            cues = _estimated_word_timings(text, duration)
-            if not cues:
-                raise RuntimeError("Magpie audio has no usable caption timings.")
-            print(f"[VOICE] NVIDIA Magpie generated narration with male voice {voice}; {duration:.2f}s")
-            return f"NVIDIA Magpie ({voice}, male)", cues
-        except Exception as exc:
-            print(f"[VOICE] Magpie failed; trying Qwen: {type(exc).__name__}: {exc}")
-            target.unlink(missing_ok=True)
-
-    qwen_key = os.getenv("DASHSCOPE_API_KEY", "").strip()
-    if qwen_key:
-        try:
-            return _synthesize_qwen_audio(text, target, qwen_key)
-        except Exception as exc:
-            print(f"[VOICE] Qwen failed; trying Edge TTS: {type(exc).__name__}: {exc}")
-            target.unlink(missing_ok=True)
-
+async def _synthesize_voice(dialogue: list[dict], characters: list[dict], target: Path) -> tuple[str, list[dict], dict]:
+    """Synthesize every character turn with a distinct, stable voice and delivery."""
     import sys
+    import tempfile
     original_path = list(sys.path)
     sys.path[:] = [entry for entry in sys.path if Path(entry or ".").resolve() != ROOT]
     try:
         import edge_tts
     finally:
         sys.path[:] = original_path
-    narrator_voice = os.getenv("RELIC_LOOP_TTS_VOICE", "en-US-AndrewNeural").strip()
-    rate = os.getenv("RELIC_LOOP_TTS_RATE", "+2%")
-    pitch = os.getenv("RELIC_LOOP_TTS_PITCH", "+0Hz")
-    cues: list[dict] = []
-    communicate = edge_tts.Communicate(text, narrator_voice, rate=rate, pitch=pitch)
-    try:
-        with open(target, "wb") as audio_file:
-            async for event in communicate.stream():
-                if event.get("type") == "audio":
-                    audio_file.write(event.get("data", b""))
-                elif event.get("type") == "WordBoundary":
-                    offset = float(event.get("offset", 0)) / 10_000_000
-                    event_duration = float(event.get("duration", 0)) / 10_000_000
-                    cues.append({"start": offset, "end": offset + event_duration, "text": event.get("text", "")})
-    except Exception as exc:
-        print(f"[VOICE] Edge TTS streaming failed; retrying: {type(exc).__name__}: {exc}")
-        target.unlink(missing_ok=True)
-        cues = []
-    audio_valid = target.is_file() and target.stat().st_size >= 512
-    duration = 0.0
-    if audio_valid:
-        try:
-            duration = _duration(target)
-        except Exception:
-            audio_valid = False
-    if not audio_valid:
-        target.unlink(missing_ok=True)
-        await edge_tts.Communicate(text, narrator_voice, rate=rate, pitch=pitch).save(str(target))
-        if not target.is_file() or target.stat().st_size < 512:
-            raise RuntimeError("Edge TTS returned no usable audio.")
-        duration = _duration(target)
-    if not cues:
-        cues = _estimated_word_timings(text, duration)
-    else:
-        cues = [{"start": max(0.0, min(float(x["start"]), duration)),
-                 "end": max(0.0, min(float(x["end"]), duration)), "text": x["text"]}
-                for x in cues if float(x.get("end", 0)) > float(x.get("start", 0))]
-    if not cues or target.stat().st_size < 5000:
-        raise RuntimeError("Edge TTS did not produce usable narration and caption timings.")
-    print(f"[VOICE] Edge TTS fallback generated narration with male voice {narrator_voice}; {duration:.2f}s")
-    return f"Edge TTS fallback ({narrator_voice}, male)", cues
 
+    # Keep voice identity stable within a story: each named character gets a
+    # different voice, rate and pitch. The first two profiles are deliberately
+    # far apart so dialogue cannot collapse into one narrator-like sound.
+    profiles = [
+        {"voice": "en-US-GuyNeural", "rate": "-4%", "pitch": "-12Hz", "style": "low, calm, dry and confident"},
+        {"voice": "en-US-JennyNeural", "rate": "+5%", "pitch": "+12Hz", "style": "brighter, quicker and expressive"},
+        {"voice": "en-US-DavisNeural", "rate": "+8%", "pitch": "+4Hz", "style": "playful, energetic and slightly cheeky"},
+    ]
+    if len(characters) < 2:
+        raise RuntimeError("Multi-character voice synthesis requires at least two story characters")
+    character_names = [str(c.get("name", "")).strip() for c in characters if str(c.get("name", "")).strip()]
+    if len(character_names) < 2:
+        raise RuntimeError("Could not identify at least two named characters for distinct voices")
+    voice_map = {name.lower(): profiles[i % len(profiles)] for i, name in enumerate(character_names)}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    cues: list[dict] = []
+    offset = 0.0
+    temp_dir = Path(tempfile.mkdtemp(prefix="relic-character-voices-", dir=str(target.parent)))
+    segment_paths: list[Path] = []
+    voice_log = {}
+    try:
+        for index, turn in enumerate(dialogue, 1):
+            speaker = str(turn.get("speaker", "")).strip()
+            text = str(turn.get("line", "")).strip()
+            profile = voice_map.get(speaker.lower())
+            if not profile or not text:
+                raise RuntimeError(f"Dialogue turn {index} has no valid speaker voice or spoken line")
+            segment = temp_dir / f"turn_{index:03d}.mp3"
+            stream_cues = []
+            communicate = edge_tts.Communicate(text, profile["voice"], rate=profile["rate"], pitch=profile["pitch"])
+            with open(segment, "wb") as audio_file:
+                async for event in communicate.stream():
+                    if event.get("type") == "audio":
+                        audio_file.write(event.get("data", b""))
+                    elif event.get("type") == "WordBoundary":
+                        begin = float(event.get("offset", 0)) / 10_000_000
+                        length = float(event.get("duration", 0)) / 10_000_000
+                        stream_cues.append({"start": begin, "end": begin + length, "text": event.get("text", "")})
+            if not segment.is_file() or segment.stat().st_size < 512:
+                raise RuntimeError(f"Voice synthesis returned no audio for {speaker} on turn {index}")
+            segment_duration = _duration(segment)
+            if stream_cues:
+                cues.extend({"start": offset + c["start"], "end": offset + c["end"], "text": c["text"]}
+                            for c in stream_cues if c["end"] > c["start"])
+            else:
+                cues.extend({**c, "start": offset + c["start"], "end": offset + c["end"]}
+                            for c in _estimated_word_timings(text, segment_duration))
+            offset += segment_duration
+            segment_paths.append(segment)
+            voice_log[speaker] = {k: profile[k] for k in ("voice", "rate", "pitch", "style")}
+            print(f"[VOICE] Turn {index}/{len(dialogue)}: {speaker} -> {profile['voice']} ({profile['style']})")
+        concat_list = temp_dir / "segments.txt"
+        concat_list.write_text("".join(f"file '{p.as_posix()}'\\n" for p in segment_paths), encoding="utf-8")
+        _run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+              "-f", "concat", "-safe", "0", "-i", str(concat_list),
+              "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(target)], timeout=360)
+        duration = _duration(target)
+        if not cues or target.stat().st_size < 5000:
+            raise RuntimeError("Multi-speaker audio or word-level caption timing is incomplete")
+        print(f"[VOICE] Multi-speaker dialogue ready: {len(character_names)} distinct voices, {len(dialogue)} turns, {duration:.2f}s")
+        return "Edge TTS multi-speaker dialogue", cues, voice_log
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 def _duration(path: Path) -> float:
     raw = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -631,8 +619,8 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["stages"].append({"name": "image_generation", "status": "completed", "count": len(images)})
 
     audio_path = run_dir / "narration.wav"
-    voice_used, word_cues = asyncio.run(_synthesize_voice(story["narration"], audio_path))
-    report["stages"].append({"name": "voice_generation", "status": "completed", "voice": voice_used, "rate": os.getenv("RELIC_LOOP_TTS_RATE", "+2%")})
+    voice_used, word_cues, character_voices = asyncio.run(_synthesize_voice(dialogue_turns, story["characters"], audio_path))
+    report["stages"].append({"name": "voice_generation", "status": "completed", "voice": voice_used, "character_voices": character_voices, "distinct_speaker_count": len(character_voices)})
     video_path = run_dir / "relic_loop_video.mp4"
     actual_duration, motion_report, sfx_report, music_report, caption_report, captions_path = _assemble(images, beats, audio_path, video_path, word_cues, [turn["shot"] for turn in dialogue_turns])
     report["camera_motion"] = motion_report

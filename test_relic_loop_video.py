@@ -1,9 +1,10 @@
 import unittest
+import asyncio
 from pathlib import Path
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import sys
-from relic_loop_video import split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
+from relic_loop_video import _synthesize_voice, split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions, _motion_expression
 
@@ -37,6 +38,32 @@ def _dialogue_fixture():
             "dialogue": turns, "narration": " ".join(lines)}
 
 class RelicLoopVideoTests(unittest.TestCase):
+    def test_each_dialogue_character_gets_a_distinct_voice_and_delivery(self):
+        class FakeCommunicate:
+            def __init__(self, text, voice, rate, pitch):
+                calls.append({"text": text, "voice": voice, "rate": rate, "pitch": pitch})
+            async def stream(self):
+                yield {"type": "audio", "data": b"x" * 700}
+                yield {"type": "WordBoundary", "offset": 0, "duration": 5_000_000, "text": "Hello"}
+
+        calls = []
+        fake_edge = SimpleNamespace(Communicate=FakeCommunicate)
+        turns = [{"speaker": "Milo", "line": "Hello there."},
+                 {"speaker": "Nora", "line": "Not impressed."},
+                 {"speaker": "Milo", "line": "That is fair."}]
+        characters = [{"name": "Milo"}, {"name": "Nora"}]
+        with patch.dict(sys.modules, {"edge_tts": fake_edge}), \
+             patch("relic_loop_video._duration", return_value=1.0), \
+             patch("relic_loop_video._run", side_effect=lambda cmd, timeout=240: Path(cmd[-1]).write_bytes(b"w" * 6000)):
+            voice_name, cues, voice_map = asyncio.run(_synthesize_voice(turns, characters, Path("test_multivoice.wav")))
+        self.assertNotEqual(voice_map["Milo"]["voice"], voice_map["Nora"]["voice"])
+        self.assertNotEqual(voice_map["Milo"]["pitch"], voice_map["Nora"]["pitch"])
+        self.assertNotEqual(voice_map["Milo"]["rate"], voice_map["Nora"]["rate"])
+        self.assertEqual([call["voice"] for call in calls], [
+            voice_map["Milo"]["voice"], voice_map["Nora"]["voice"], voice_map["Milo"]["voice"]])
+        self.assertEqual(len(cues), 3)
+        self.assertIn("multi-speaker", voice_name.lower())
+
     def test_qwen_text_chunks_respect_api_limit_and_preserve_all_words(self):
         text = " ".join([f"sentence{i}." for i in range(150)])
         chunks = _qwen_text_chunks(text, max_chars=100)
