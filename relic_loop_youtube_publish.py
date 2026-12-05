@@ -16,16 +16,21 @@ client_section=client_info.get("installed") or client_info.get("web") or client_
 if isinstance(client_section,dict):
     token.setdefault("client_id",client_section.get("client_id"))
     token.setdefault("client_secret",client_section.get("client_secret"))
-creds=Credentials.from_authorized_user_info(token,scopes=["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.force-ssl"])
+# The stored refresh token may only have the upload grant. Requesting extra
+# read/analytics scopes here causes Google's token endpoint to reject refresh
+# with invalid_scope. Video insertion needs youtube.upload; optional captions
+# and analytics are handled separately and must never block video production.
+UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+creds=Credentials.from_authorized_user_info(token,scopes=[UPLOAD_SCOPE])
 if not creds.valid:
-    if creds.expired and creds.refresh_token: creds.refresh(Request())
-    else: raise SystemExit("YouTube OAuth invalid and not refreshable")
-service=build("youtube","v3",credentials=creds,cache_discovery=False)
-channels=service.channels().list(part="id",mine=True).execute().get("items",[])
-if not channels: raise SystemExit("OAuth cannot access a YouTube channel")
+    if creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    else:
+        raise SystemExit("YouTube upload OAuth is invalid and not refreshable")
 if "--check-auth" in sys.argv:
-    print("YOUTUBE_AUTH_PREFLIGHT=success")
+    print("YOUTUBE_AUTH_PREFLIGHT=success (youtube.upload)")
     raise SystemExit(0)
+service=build("youtube","v3",credentials=creds,cache_discovery=False)
 if not VIDEO.is_file(): raise SystemExit("MP4 path missing")
 report_path=Path(os.environ.get("RELIC_LOOP_REPORT_PATH","run_report.json"))
 report=json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
@@ -34,8 +39,8 @@ title=str(story.get("title") or "Relic Loop Short").strip()[:95]
 narration=" ".join(str(story.get("narration") or "").split())
 sentences=[s.strip() for s in __import__("re").split(r"(?<=[.!?])\s+", narration) if s.strip()]
 summary=" ".join(sentences[:2])[:350] or "An original short story from Relic Loop."
-description=(summary+"\n\nFollow for more short animated stories.\n\n#Shorts #StickmanStory #ShortAnimation #StoryTime #RelicLoop")[:5000]
-tags=["Relic Loop","short story","animated short","stickman animation","short animation","storytime","comedy","visual storytelling","YouTube Shorts"]
+description=(summary+"\n\nFollow for more short animated stories.\n\n#Shorts #AnimatedComedy #ComedyShorts #RelicLoop")[:5000]
+tags=["Relic Loop","animated comedy","comedy short","2D animation","short animation","storytime","visual comedy","YouTube Shorts"]
 body={"snippet":{"title":title,"description":description,"tags":tags,"categoryId":"23"},"status":{"privacyStatus":"public","selfDeclaredMadeForKids":False}}
 request=service.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(VIDEO),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True))
 response=None
