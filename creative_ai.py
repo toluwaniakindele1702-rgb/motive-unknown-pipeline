@@ -146,12 +146,12 @@ def parse_json_object(raw: str) -> dict[str, Any]:
             str(part.get("text", "")) if isinstance(part, Mapping) else str(part)
             for part in raw
         )
-    text = str(raw or "").strip().lstrip("\\ufeff")
+    text = str(raw or "").strip().lstrip("\ufeff")
     if not text:
         raise ValueError("Creative AI returned an empty response")
 
     # Remove a surrounding Markdown fence without assuming it is the only text.
-    unfenced = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```\\s*$", "", text, flags=re.I).strip()
+    unfenced = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text, flags=re.I).strip()
     decoder = json.JSONDecoder()
     for candidate in (unfenced, text):
         start = candidate.find("{")
