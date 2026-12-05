@@ -174,7 +174,7 @@ class CreativeAITests(unittest.TestCase):
 
     def test_parse_json_object_accepts_fenced_and_prose_wrapped_json(self):
         expected = {"title": "A test", "dialogue": []}
-        self.assertEqual(parse_json_object('\\`\\`\\`json\\n{"title":"A test","dialogue":[]}\\n\\`\\`\\`'), expected)
+        self.assertEqual(parse_json_object('```json\n{"title":"A test","dialogue":[]}\n```'), expected)
         self.assertEqual(parse_json_object('Here is the result: {"title":"A test","dialogue":[]} Done.'), expected)
 
     def test_parse_json_object_rejects_missing_or_invalid_json(self):
