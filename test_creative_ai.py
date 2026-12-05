@@ -7,6 +7,7 @@ from creative_ai import (
 
 
 class CreativeAITests(unittest.TestCase):
+    # Offline regression coverage for malformed model output and retry recovery.
     def test_feedback_is_advisory_and_structured(self):
         feedback = QualityFeedback.from_mapping({
             "overall_score": 4,
