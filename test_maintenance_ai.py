@@ -1,7 +1,7 @@
 import tempfile, unittest, subprocess, json
 from types import SimpleNamespace
 from pathlib import Path
-from maintenance_ai import redact, validate_patch_paths, validate_patch_in_sandbox, ALLOWED
+from maintenance_ai import redact, validate_patch_paths, validate_patch_in_sandbox, ALLOWED, MAX_SOURCE_CHARS, MAX_TOTAL_SOURCE_CHARS
 
 class MaintenanceAITests(unittest.TestCase):
     def test_redacts_tokens(self):
@@ -15,6 +15,11 @@ class MaintenanceAITests(unittest.TestCase):
         with self.assertRaises(ValueError): validate_patch_paths(traversal)
     def test_allows_only_existing_ai_component_paths(self):
         self.assertIn("maintenance_ai.py",ALLOWED)
+    def test_source_context_budget_can_include_callers_and_validators(self):
+        # Small excerpts previously hid the production caller's overriding value.
+        self.assertGreaterEqual(MAX_SOURCE_CHARS, 8000)
+        self.assertGreaterEqual(MAX_TOTAL_SOURCE_CHARS, 30000)
+
     def test_sandbox_applies_patch_and_compiles_without_touching_checkout(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/"maintenance_ai.py").write_text("VALUE = 1\n")
