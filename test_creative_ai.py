@@ -30,6 +30,7 @@ class CreativeAITests(unittest.TestCase):
         narration = first + " " + second
         narration = first + " " + second
         narration = first + " " + second
+        narration = first + " " + second
         story = validate_story({
             "title": "A test story",
             "narration": narration,
