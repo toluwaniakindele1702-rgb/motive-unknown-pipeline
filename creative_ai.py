@@ -173,6 +173,15 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
     }
     if not story["title"]:
         raise ValueError("Creative AI story is missing a title")
+    forbidden_premises = (
+        "time travel", "time-travel", "time machine", "time-machine",
+        "time loop", "time-loop", "chronocup", "alternate timeline",
+        "portal to the past", "travel through time",
+    )
+    combined_premise = (story["title"] + " " + story["narration"]).casefold()
+    matched = next((term for term in forbidden_premises if term in combined_premise), None)
+    if matched:
+        raise ValueError(f"Forbidden recycled/sci-fi premise detected: {matched}")
     count = word_count(story["narration"])
     low, high = brief.target_words
     if not low <= count <= high:
@@ -235,7 +244,7 @@ def build_user_prompt(
     low_seconds, high_seconds = brief.duration_seconds
     low_words, high_words = brief.target_words
     topic = brief.topic.strip() or "Invent a completely fresh grounded everyday absurdist comedy premise from a setting and conflict not used in the recent-story history."
-    recent = [str(x).strip() for x in recent_story_summaries if str(x).strip()][:5]
+    recent = [str(x).strip() for x in recent_story_summaries if str(x).strip()][:10]
     recent_text = "\n".join("- " + x for x in recent) if recent else "No recent-story history supplied."
     return f"""Create one original Chispa-Pifia story.
 
