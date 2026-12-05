@@ -28,6 +28,10 @@ WIDTH, HEIGHT = 720, 1280
 MAX_SCENES = 18
 MIN_SCENES = 10
 HOOK_STYLES = ("curiosity gap", "in-medias-res action", "mystery reveal", "emotional contradiction", "unexpected reversal")
+RETIRED_STORY_PREMISES = (
+    "Chrono-Coffee Catastrophe / Chrono-Crumb Catastrophe: a coffee-lab time-travel invention, "
+    "a Chronocup, drinks or food arriving from the future, and a time-paradox payoff. Never reuse.",
+)
 EVERYDAY_COMEDY_LANES = (
     "workplace overconfidence and office politics",
     "school embarrassment and ridiculous competition",
@@ -362,6 +366,10 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
                 print(f"[CREATIVE AI] Loaded {len(recent_story_summaries)} previous story premises to prevent repeats")
         except (OSError, json.JSONDecodeError, TypeError):
             recent_story_summaries = []
+    recent_story_summaries = list(recent_story_summaries or [])
+    for retired in RETIRED_STORY_PREMISES:
+        if retired not in recent_story_summaries:
+            recent_story_summaries.append(retired)
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     if not groq_key:
         raise RuntimeError("GROQ_API_KEY is missing; cannot generate the story")
@@ -406,7 +414,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         f"{character['name']}: {character.get('visual_description') or character.get('role') or 'distinctive consistent outfit and facial features'}"
         for character in cast
     )
-    canonical = ("Consistent expressive 2D stickman cast, large pale round heads, bold readable eyes and mouths, clean bold outlines, illustrated environments, no photorealism or 3D. Preserve these exact separate character identities and outfits in every frame: " + cast_visuals)
+    canonical = ("Premium expressive 2D animated-sitcom cast with distinctive stylized cartoon faces, expressive eyes and mouths, varied body language, detailed illustrated environments, cinematic depth, no photorealism or 3D. Preserve these exact separate character identities and outfits in every frame: " + cast_visuals)
 
     # CHARACTER-FIRST STAGE: generate one clean reference portrait for every cast member
     # before rendering any story frame. These immutable per-run references are reused
@@ -421,7 +429,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         reference_path = character_reference_dir / f"{safe_name}.png"
         reference_blob, reference_meta = generate_character_reference_image(
             character, image_provider, output_path=reference_path,
-            visual_style="polished expressive 2D stickman cartoon; pale round head; clean bold outlines; coherent illustrated style; subtle 2D cel shading; vertical 9:16",
+            visual_style="premium expressive 2D animated sitcom; distinctive stylized cartoon faces; expressive body acting; clean bold outlines; coherent illustrated environments; subtle cel shading; cinematic depth; vertical 9:16",
         )
         character_reference_images[name] = reference_blob
         report["character_reference_generation"].append({
