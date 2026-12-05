@@ -149,15 +149,29 @@ def word_count(text: str) -> int:
 
 
 def parse_json_object(raw: str) -> dict[str, Any]:
-    text = (raw or "").strip()
-    text = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", text, flags=re.I)
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("Creative AI returned no JSON object")
-    result = json.loads(text[start:end + 1])
-    if not isinstance(result, dict):
-        raise ValueError("Creative AI response must be a JSON object")
-    return result
+    """Extract JSON from plain, fenced, or prose-wrapped model output."""
+    if isinstance(raw, list):
+        raw = "".join(str(part.get("text", "")) if isinstance(part, Mapping) else str(part) for part in raw)
+    text = str(raw or "").strip().lstrip("\\ufeff")
+    if not text:
+        raise ValueError("Creative AI returned an empty response")
+    unfenced = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```\\s*$", "", text, flags=re.I).strip()
+    start = unfenced.find("{")
+    if start >= 0:
+        try:
+            value, _ = json.JSONDecoder().raw_decode(unfenced[start:])
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            pass
+    for candidate in (text, unfenced):
+        try:
+            value = json.loads(candidate)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError("Creative AI response did not contain a valid JSON object")
 
 
 def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None) -> dict[str, Any]:
@@ -272,17 +286,32 @@ def generate_story(
 ) -> dict[str, Any]:
     """Call an OpenAI-compatible Groq client and return a validated story."""
     brief = brief or CreativeBrief()
-    response = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": build_user_prompt(brief, feedback, recent_story_summaries)},
-        ],
-        temperature=0.85,
-        max_completion_tokens=3000,
-    )
-    content = response.choices[0].message.content or ""
-    return validate_story(parse_json_object(content), brief)
+    base_prompt = build_user_prompt(brief, feedback, recent_story_summaries)
+    correction = ""
+    last_error: Exception | None = None
+    for attempt in range(1, 4):
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": base_prompt + correction},
+            ],
+            temperature=max(0.35, 0.85 - 0.15 * (attempt - 1)),
+            max_completion_tokens=3000,
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content or ""
+        try:
+            return validate_story(parse_json_object(content), brief)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            last_error = exc
+            correction = (
+                "\\n\\nSCHEMA CORRECTION (attempt " + str(attempt + 1) + " of 3): "
+                "Your previous response was invalid: " + str(exc)[:500] + ". "
+                "Return a complete corrected JSON object only. No markdown or commentary. "
+                "Ensure narration exactly matches script text and every character has visual_description."
+            )
+    raise ValueError(f"Creative AI failed schema validation after 3 attempts: {last_error}")
 
 
 def build_scene_continuity_directive(
