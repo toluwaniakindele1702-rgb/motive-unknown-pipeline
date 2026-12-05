@@ -18,7 +18,7 @@ class CreativeBrief:
     topic: str = ""
     hook_style: str = ""
     duration_seconds: tuple[int, int] = (50, 90)
-    target_words: tuple[int, int] = (180, 215)
+    target_words: tuple[int, int] = (180, 0)
     protagonist: str = "one expressive 2D stickman"
     visual_style: str = (
         "consistent expressive 2D stickman cartoon; pale round head, simple "
@@ -115,7 +115,7 @@ DIALOGUE QUALITY — NON-NEGOTIABLE:
 - Keep content family-friendly.
 
 STRUCTURE:
-- 180–215 spoken words, designed for approximately 50–90 seconds depending on delivery.
+- At least 180 spoken words. There is no hard upper word limit; complete the comic escalation naturally.
 - Usually 2 main speakers; a third only if that character adds a distinct comic function and has spoken lines. Include no silent extra cast members.
 - Exactly 14–24 dialogue turns. Vary line length naturally; most lines should be concise. Both principal speakers must each own at least four turns; a third character must have a clear comic purpose.
 - First line: instant hook.
@@ -123,7 +123,7 @@ STRUCTURE:
 - Middle: at least three connected escalations that change the stakes or the characters' strategy; each must produce a new laugh, not repeat the premise.
 - Include at least two memorable comebacks, one clear planted callback that returns in the final third, and no more than two pure setup/exposition lines in a row.
 - Ending: reserve the final two turns for a sharp setup and a surprising character-specific reversal. The last line must transform an earlier detail and be funnier than the opening. Do not explain or summarize the punchline.
-- Before returning JSON, silently score the draft from 1–10 for hook, laugh density, natural dialogue, escalation, callback and payoff. Rewrite any dimension below 8. Do not expose this self-check.
+- Before returning JSON, silently audit: is line one funny without context; are laugh opportunities distributed throughout; do both characters generate jokes and affect the outcome; does each escalation logically worsen the problem; is the callback transformed; is the final reversal surprising but earned? Rewrite weak sections. Do not expose this self-check.
 - No prose paragraphs in the dialogue. No narrator monologue. If a tiny action beat is essential, put it in visual_action, not spoken dialogue.
 
 VISUAL DIRECTOR FIELDS:
@@ -223,7 +223,8 @@ def validate_story(value: Mapping[str, Any], brief: CreativeBrief | None = None)
     low, high = brief.target_words
     count = word_count(speech)
     if count < low or (high > 0 and count > high):
-        raise ValueError(f"Dialogue contains {count} spoken words; required range is {low}–{high}")
+        requirement = f"at least {low}" if high <= 0 else f"{low}–{high}"
+        raise ValueError(f"Dialogue contains {count} spoken words; required {requirement}")
     speaker_counts = {}
     for item in dialogue:
         key = item["speaker"].lower()
@@ -267,7 +268,7 @@ def build_user_prompt(
 
 Topic or seed: {topic}
 Runtime target: {low_seconds}–{high_seconds} seconds.
-Spoken word target: {low_words}–{high_words} words.
+Spoken word target: at least {low_words} words; no maximum word cap.
 Preferred hook family: {brief.hook_style or "choose the strongest immediate absurdity, disaster-in-progress, impossible request, or outrageous confession"}.
 Visual style: {brief.visual_style}
 
@@ -279,9 +280,9 @@ Avoid repeating these recent premises:
 
 Before drafting, silently invent at least five distinct premise-and-hook pairs. Reject obvious, generic, low-stakes and predictable ideas. Select the premise with the strongest instantly understandable comic contradiction and richest potential for character-to-character exchanges. Do not reveal rejected ideas.
 
-Write the sketch as 14–24 alternating dialogue turns between 2–3 clearly differentiated characters. Aim for a fresh laugh beat every one or two lines. The first spoken line must already be funny and must drop the viewer directly into the absurd situation. No paragraph introductions, narrator, scene-setting prose, character biographies, greetings or slow setup. Keep each line concise and playable. Both principal characters must contribute witty lines, smart comebacks, absurd logic or escalating complications. Build at least three connected escalations, a memorable reversal, a callback and a final punchline. Every line must earn its place.
+Write the sketch as 14–24 alternating dialogue turns between 2–3 clearly differentiated characters. Aim for a clear laugh beat every one or two lines, not merely funny-sounding sentences. Make line one a complete joke with a vivid comic image or confident absurd claim. The first five seconds must establish the comic problem and a strong reason to keep watching. No paragraph introductions, narrator, scene-setting prose, character biographies, greetings or slow setup. Keep each line concise and playable. Both principal characters must contribute witty lines, smart comebacks, absurd logic or escalating complications. Build at least four connected escalations, each more costly, embarrassing, specific or difficult to reverse. Both leads must have a distinct comic strategy and each must win an exchange. Include at least three strong standalone laugh lines, two clever comebacks, a planted callback and a final character-specific reversal. Every line must earn its place.
 
-Make the premise coherent: each new turn follows from what was just said or done. No random accidents or unrelated gags. Avoid repetitive question-answer patterns where one character only feeds the protagonist jokes. Do not explain jokes, announce that something is funny, or add a moral. Use original material; do not imitate or reuse known sample sketches. No Nigerian names or references.
+COMEDY CRAFT CHECK: choose one strong comic engine—status battle, confident misunderstanding, petty bureaucracy, social embarrassment, impossible negotiation, escalating lie, or over-literal rule-following—and exploit it in fresh ways. Use concrete stakes, precise wording, vivid specifics and surprising comparisons. Give each character a recognizable comic voice and let the power dynamic change. Every escalation must be caused by an earlier choice or line and force a new tactic. No random accidents, unrelated gags, repeated misunderstandings or generic insults. Make it feel like a real argument between funny people, not a sequence of joke templates. Avoid repetitive question-answer patterns where one character only feeds the protagonist jokes. Do not explain jokes, announce that something is funny, or add a moral. Use original material; do not imitate or reuse known sample sketches. No Nigerian names or references.
 
 For every turn provide speaker, line, delivery, visual_action and shot. Set shot='speaker_closeup' on EVERY turn. The frame must show the CURRENT SPEAKER, not the listener: cut to Mike when Mike speaks, then cut to Jude when Jude speaks, repeating for every line. Use a clear isolated close-up and a smooth visible zoom-in on that speaker during the line. Do not generate listener reaction shots or shared two-shots during spoken dialogue. Keep visual_action filmable in one still frame. The characters array must give stable visual descriptions, wardrobe and distinguishing features. Every dialogue speaker must exactly match a character name. Dialogue lines contain only spoken words, without names, quotation marks, parentheses or stage directions.
 
