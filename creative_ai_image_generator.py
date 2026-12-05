@@ -121,10 +121,10 @@ def build_character_reference_prompt(character: dict, visual_style: str = "") ->
     if not name or not description:
         raise ValueError("A character reference requires a name and distinctive visual description")
     style = visual_style.strip() or (
-        "polished expressive 2D stickman cartoon, pale round head, clean bold outlines, "
+        "polished premium 2D animated sitcom character design, distinctive face, clean bold outlines, "
         "consistent illustrated style, subtle 2D cel shading"
     )
-    return f"""Create ONE clean character identity reference image for a recurring character in a vertical animated comedy.
+    return f"""Create ONE clean character identity reference image for a recurring character in a premium 2D animated sitcom.
 CHARACTER NAME (identity label for this prompt only): {name}
 CANONICAL APPEARANCE (mandatory, reproduce exactly): {description}
 CHARACTER ROLE: {role or "main cast member"}
