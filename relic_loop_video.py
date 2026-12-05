@@ -28,6 +28,18 @@ WIDTH, HEIGHT = 720, 1280
 MAX_SCENES = 18
 MIN_SCENES = 10
 HOOK_STYLES = ("curiosity gap", "in-medias-res action", "mystery reveal", "emotional contradiction", "unexpected reversal")
+EVERYDAY_COMEDY_LANES = (
+    "workplace overconfidence and office politics",
+    "school embarrassment and ridiculous competition",
+    "family arguments over a tiny household issue",
+    "roommate conflict and petty negotiations",
+    "restaurant or takeaway order chaos",
+    "customer-service misunderstanding",
+    "shopping, queues and bargain-hunting disasters",
+    "public-transport awkwardness",
+    "neighbour rivalry and social embarrassment",
+    "a small lie that snowballs into a ridiculous situation",
+)
 
 def _run(cmd: list[str], timeout: int = 240) -> subprocess.CompletedProcess:
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -301,8 +313,10 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
     """Retry out-of-range drafts with progressively tighter word-count instructions."""
     last_error = None
     hook_style = HOOK_STYLES[(int(time.strftime("%j")) + len(topic or "")) % len(HOOK_STYLES)]
+    lane = EVERYDAY_COMEDY_LANES[(int(time.strftime("%j")) + int(time.time()) // 86400) % len(EVERYDAY_COMEDY_LANES)]
+    assigned_topic = topic.strip() or f"Fresh original everyday comedy in this lane: {lane}. Invent a specific situation not present in recent-story history."
     for target_words in ((180, 215), (180, 205), (180, 195)):
-        brief = CreativeBrief(topic=topic, hook_style=hook_style,
+        brief = CreativeBrief(topic=assigned_topic, hook_style=hook_style,
                               duration_seconds=(50, 90), target_words=target_words)
         try:
             story = generate_story(client, model, brief, feedback, recent_story_summaries or [])
@@ -312,7 +326,8 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             if not any(marker in str(exc) for marker in (
                 "words; expected", "Structured script", "Dialogue speaker",
                 "declared cast", "at least two named characters", "at least two declared characters",
-                "no more than 18 spoken turns", "visual_description"
+                "no more than 18 spoken turns", "visual_description",
+                "Forbidden recycled/sci-fi premise detected"
             )):
                 raise
             last_error = exc
@@ -334,6 +349,19 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         "status": "running", "production_touched": False, "published": False,
         "youtube_auth_required": False, "stages": [],
     }
+    history_path = OUT_ROOT / "story_history.json"
+    if recent_story_summaries is None:
+        try:
+            stored_history = json.loads(history_path.read_text(encoding="utf-8")) if history_path.is_file() else []
+            recent_story_summaries = [
+                str(item.get("summary", "")).strip()
+                for item in stored_history[-20:]
+                if isinstance(item, dict) and str(item.get("summary", "")).strip()
+            ]
+            if recent_story_summaries:
+                print(f"[CREATIVE AI] Loaded {len(recent_story_summaries)} previous story premises to prevent repeats")
+        except (OSError, json.JSONDecodeError, TypeError):
+            recent_story_summaries = []
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     if not groq_key:
         raise RuntimeError("GROQ_API_KEY is missing; cannot generate the story")
@@ -408,11 +436,13 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
 
     images: list[Path] = []
     shot_directions = (
-        "wide establishing shot showing the character and the full story-critical setting",
-        "medium action shot with the character physically interacting with the key prop",
-        "tight expressive close-up for a reaction or punchline",
-        "over-the-shoulder shot that clearly shows what the character is reacting to",
-        "dynamic three-quarter shot with a readable foreground action",
+        "wide cinematic master shot with both characters moving through the environment and a visible physical gag",
+        "dynamic side-tracking action shot showing a character physically causing the next comic consequence",
+        "tight expressive reaction shot with exaggerated but natural animated facial acting",
+        "over-the-shoulder composition revealing the visual joke and the other character's reaction",
+        "low-angle three-quarter shot with foreground action, layered depth and clear staging",
+        "wide two-character shot with distinct body language and an active prop interaction",
+        "fast-feeling diagonal composition capturing a comic interruption mid-action",
     )
     for index, beat in enumerate(beats, 1):
         scene = storyboard[index - 1]
@@ -428,7 +458,9 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         brief = create_visual_brief(
             index, beat, canonical, story["setting"],
             previous_scene_state=continuity,
-            shot_direction=(f"medium close-up with {scene['speaker']} centred and visibly speaking; active dialogue speaker" if scene["speaker_type"] == "dialogue" else shot_directions[(index - 1) % len(shot_directions)]) + "; vertical 9:16; keep the key action large and instantly readable",
+            shot_direction=(shot_directions[(index - 1) % len(shot_directions)] +
+                (f"; dialogue focus is {scene['speaker']}, but keep the other character visible when they are part of the gag" if scene["speaker_type"] == "dialogue" else "; emphasize the physical story action")) +
+                "; vertical 9:16; dynamic animated-sitcom staging, expressive full-body acting, visible cause-and-effect; avoid repetitive centered talking-head closeups",
             character_identities=character_identities,
             visible_characters=tuple(visible_characters),
         )
@@ -498,6 +530,23 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["next_creative_feedback"] = review["creative_ai_feedback"]
     report["stages"].append({"name": "quality_ai", "status": "completed", "advisory_only": True})
 
+    # Persist story premise history so later runs cannot quietly recycle an old plot.
+    try:
+        stored_history = json.loads(history_path.read_text(encoding="utf-8")) if history_path.is_file() else []
+        if not isinstance(stored_history, list):
+            stored_history = []
+    except (OSError, json.JSONDecodeError):
+        stored_history = []
+    story_summary = " ".join(story["narration"].split()[:55])
+    stored_history.append({
+        "title": story["title"],
+        "summary": f"{story['title']} — {story_summary}",
+        "run_id": run_id,
+        "created_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    })
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    history_path.write_text(json.dumps(stored_history[-30:], indent=2, ensure_ascii=False), encoding="utf-8")
+    report["story_history"] = {"path": str(history_path), "stored_entries": min(len(stored_history), 30)}
     # Save feedback for the next run in the same workspace; it is not a production gate.
     (OUT_ROOT / "latest_quality_feedback.json").write_text(
         json.dumps(report["next_creative_feedback"], indent=2, ensure_ascii=False), encoding="utf-8")
