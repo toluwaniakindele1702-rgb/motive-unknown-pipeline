@@ -82,6 +82,13 @@ jobs:
         run: |
           python -m pip install "google-api-python-client>=2.130,<3" "google-auth>=2.30,<3"
           python relic_loop_youtube_publish.py --check-auth
+      - name: Restore previous story premise history
+        uses: actions/cache@v4
+        with:
+          path: relic_loop_output/story_history.json
+          key: relic-loop-story-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            relic-loop-story-history-${{ github.ref_name }}-
       - name: Restore previous Quality AI feedback
         uses: actions/cache@v4
         with:
@@ -209,6 +216,12 @@ jobs:
           YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
         run: |
           python relic_loop_analytics.py
+      - name: Save story premise history for future originality checks
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: relic_loop_output/story_history.json
+          key: relic-loop-story-history-${{ github.ref_name }}-${{ github.run_id }}
       - name: Save Quality AI feedback for the next production run
         if: always()
         uses: actions/cache/save@v4
