@@ -71,6 +71,11 @@ class CreativeAITests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_story({"title": "Too short", "narration": "Only a few words."})
 
+    def test_rejects_time_travel_and_chronocup_premises(self):
+        narration = " ".join(["The time machine broke"] * 90 + ["Milo laughed"] * 90)
+        with self.assertRaisesRegex(ValueError, "Forbidden recycled/sci-fi premise"):
+            validate_story({"title": "Chronocup Returns", "narration": narration})
+
     def test_json_parser(self):
         self.assertEqual(parse_json_object('prefix {"score": 7} suffix'), {"score": 7})
 
