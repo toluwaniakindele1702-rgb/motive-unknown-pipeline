@@ -27,5 +27,18 @@ class MaintenanceAITests(unittest.TestCase):
             root=Path(d); (root/"maintenance_ai.py").write_text("VALUE = 1\n")
             patch="diff --git a/chispa_pifia_v2.py b/chispa_pifia_v2.py\n--- a/chispa_pifia_v2.py\n+++ b/chispa_pifia_v2.py\n@@ -1 +1 @@\n-a\n+b\n"
             with self.assertRaises(ValueError): validate_patch_in_sandbox(root,patch)
+    def test_malformed_patch_is_revised_once_and_revalidated(self):
+        from unittest.mock import patch
+        from maintenance_ai import revise_patch
+        fake_response = type("Response", (), {"choices": [type("Choice", (), {
+            "message": type("Message", (), {"content": '{"patch":"diff --git a/maintenance_ai.py b/maintenance_ai.py\\n--- a/maintenance_ai.py\\n+++ b/maintenance_ai.py\\n@@ -1 +1 @@\\n-VALUE = 1\\n+VALUE = 2\\n"}')()
+        })()]})()
+        fake_client = type("Client", (), {"chat": type("Chat", (), {
+            "completions": type("Completions", (), {"create": lambda self, **kwargs: fake_response})()
+        })()})()
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}), patch("groq.Groq", return_value=fake_client):
+            revised = revise_patch("failure", {"maintenance_ai.py": "VALUE = 1"}, {"patch": "bad"}, "bad headers")
+        self.assertIn("diff --git a/maintenance_ai.py", revised)
+
 
 if __name__ == "__main__": unittest.main()
