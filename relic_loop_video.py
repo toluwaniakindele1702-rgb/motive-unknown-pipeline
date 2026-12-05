@@ -493,7 +493,7 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
     hook_families = ("immediate absurdity", "disaster already in progress", "impossible request",
                      "outrageous confession", "ridiculous accusation", "confidently wrong complaint")
     hook_style = hook_families[(int(time.strftime("%j")) + len(topic or "")) % len(hook_families)]
-    target_words = (180, 215)
+    target_words = (180, 0)
     retry_feedback = QualityFeedback.from_mapping(feedback)
     for attempt in range(3):
         brief = CreativeBrief(topic=topic, hook_style=hook_style, duration_seconds=(50, 90), target_words=target_words)
@@ -508,9 +508,9 @@ def _generate_valid_story(client, model: str, topic: str, feedback: QualityFeedb
             if not (format_error or too_short):
                 raise
             last_error = exc
-            retry_feedback.story_notes = (retry_feedback.story_notes + [f"FORMAT REPAIR {attempt + 1}: previous draft failed validation ({message}). Return the exact structured dialogue schema with 2–3 described characters, 14–24 valid speaker turns, 180–215 spoken words, and visual_action plus shot for every line. Do not revert to narrated prose."])[-8:]
+            retry_feedback.story_notes = (retry_feedback.story_notes + [f"FORMAT REPAIR {attempt + 1}: previous draft failed validation ({message}). Return the exact structured dialogue schema with 2–3 described characters, 14–24 valid speaker turns, at least 180 spoken words; no upper limit, and visual_action plus shot for every line. Do not revert to narrated prose."])[-8:]
             print(f"[CREATIVE AI] Dialogue format/length invalid; requesting a corrected sketch ({attempt + 1}/3): {message}")
-    raise ValueError(f"Creative AI could not produce a valid 180–215-word dialogue comedy sketch after three attempts: {last_error}")
+    raise ValueError(f"Creative AI could not produce a valid dialogue comedy sketch of at least 180 spoken words after three attempts: {last_error}")
 
 def produce_video(topic: str = "", previous_feedback: dict | None = None,
                   recent_story_summaries: list[str] | None = None) -> dict:
