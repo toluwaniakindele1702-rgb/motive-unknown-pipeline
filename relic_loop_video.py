@@ -370,7 +370,12 @@ async def _synthesize_voice(dialogue: list[dict], characters: list[dict], target
     """Synthesize every character turn with a distinct, stable voice and delivery."""
     import sys
     import tempfile
-    import edge_tts
+    original_path = list(sys.path)
+    sys.path[:] = [entry for entry in sys.path if Path(entry or ".").resolve() != ROOT]
+    try:
+        import edge_tts
+    finally:
+        sys.path[:] = original_path
 
     # Keep voice identity stable within a story: each named character gets a
     # different voice, rate and pitch. The first two profiles are deliberately
