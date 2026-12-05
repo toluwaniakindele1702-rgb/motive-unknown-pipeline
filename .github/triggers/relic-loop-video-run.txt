@@ -63,3 +63,6 @@ Fixed a scene-splitting edge case that could reject valid stories with five or m
 
 
 2026-12-05 NEW PRODUCTION RUN requested after PR #20 merged. Start a fresh full independent Relic Loop production run from current main; this is not a rerun. Validate, generate the video, and upload artifacts. Public YouTube publishing is authorized only if generation and all pre-publish checks succeed.
+
+
+2026-12-05 MANUAL PRODUCTION TRIGGER: start a new Relic Loop full production workflow from main now. This is a fresh run, not a rerun. Produce and upload the video artifact; public YouTube publishing is authorized only after successful generation and pre-publish validation.
