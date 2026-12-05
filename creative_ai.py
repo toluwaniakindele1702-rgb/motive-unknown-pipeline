@@ -152,10 +152,10 @@ def parse_json_object(raw: str) -> dict[str, Any]:
     """Extract JSON from plain, fenced, or prose-wrapped model output."""
     if isinstance(raw, list):
         raw = "".join(str(part.get("text", "")) if isinstance(part, Mapping) else str(part) for part in raw)
-    text = str(raw or "").strip().lstrip("\\ufeff")
+    text = str(raw or "").strip().lstrip("\ufeff")
     if not text:
         raise ValueError("Creative AI returned an empty response")
-    unfenced = re.sub(r"^\\s*```(?:json)?\\s*|\\s*```\\s*$", "", text, flags=re.I).strip()
+    unfenced = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text, flags=re.I).strip()
     start = unfenced.find("{")
     if start >= 0:
         try:
@@ -306,7 +306,7 @@ def generate_story(
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             last_error = exc
             correction = (
-                "\\n\\nSCHEMA CORRECTION (attempt " + str(attempt + 1) + " of 3): "
+                "\n\nSCHEMA CORRECTION (attempt " + str(attempt + 1) + " of 3): "
                 "Your previous response was invalid: " + str(exc)[:500] + ". "
                 "Return a complete corrected JSON object only. No markdown or commentary. "
                 "Ensure narration exactly matches script text and every character has visual_description."
