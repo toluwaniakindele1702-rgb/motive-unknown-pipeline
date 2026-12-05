@@ -131,7 +131,7 @@ class RelicLoopVideoTests(unittest.TestCase):
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 1)
         brief = generate.call_args_list[0].args[2]
-        self.assertEqual(brief.target_words, (180, 215))
+        self.assertEqual(brief.target_words, (180, 0))
         self.assertEqual(brief.duration_seconds, (50, 90))
 
     def test_invalid_dialogue_schema_is_retried_with_specific_format_feedback(self):
@@ -145,11 +145,11 @@ class RelicLoopVideoTests(unittest.TestCase):
 
     def test_underlength_dialogue_is_retried(self):
         valid = _dialogue_fixture()
-        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue contains 70 spoken words; required range is 180–215"), valid]) as generate:
+        with patch("relic_loop_video.generate_story", side_effect=[ValueError("Dialogue contains 70 spoken words; minimum is 180; no upper limit"), valid]) as generate:
             result = _generate_valid_story(object(), "test-model", "topic", QualityFeedback())
         self.assertEqual(result["title"], valid["title"])
         self.assertEqual(generate.call_count, 2)
-        self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 215))
+        self.assertEqual(generate.call_args_list[0].args[2].target_words, (180, 0))
     def test_word_level_captions_are_sidecar_and_not_burned_in(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
