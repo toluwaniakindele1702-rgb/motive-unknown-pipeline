@@ -220,11 +220,17 @@ jobs:
         with:
           path: relic_loop_output/analytics_history.json
           key: relic-loop-analytics-${{ github.ref_name }}-${{ github.run_id }}
-      - name: Deactivate legacy production workflow after public upload succeeds
+      - name: Ensure legacy production workflow remains inactive
         if: success() && steps.publish.outcome == 'success' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow disable chispa_pifia_v2.yml --repo "$GITHUB_REPOSITORY"
+        run: |
+          STATE=$(gh workflow view chispa_pifia_v2.yml --repo "$GITHUB_REPOSITORY" --json state --jq '.state')
+          if [ "$STATE" = "active" ]; then
+            gh workflow disable chispa_pifia_v2.yml --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Legacy workflow is already inactive (state: $STATE); nothing to disable."
+          fi
       - name: Upload generated video and run report as downloadable artifacts
         if: always()
         uses: actions/upload-artifact@v4
