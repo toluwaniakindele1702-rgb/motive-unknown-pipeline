@@ -22,6 +22,14 @@ class MaintenanceAITests(unittest.TestCase):
             self.assertTrue(report["valid"])
             self.assertTrue(report["sandbox_only"])
             self.assertEqual((root/"maintenance_ai.py").read_text(),"VALUE = 1\n")
+    def test_invalid_patch_is_rejected_without_touching_checkout(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); original="VALUE = 1\\n"; (root/"maintenance_ai.py").write_text(original)
+            malformed="*** Begin Patch\\n*** Update File: maintenance_ai.py\\n"
+            with self.assertRaises(ValueError):
+                validate_patch_in_sandbox(root, malformed)
+            self.assertEqual((root/"maintenance_ai.py").read_text(), original)
+
     def test_rejects_non_ai_patch(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/"maintenance_ai.py").write_text("VALUE = 1\n")
