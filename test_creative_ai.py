@@ -29,6 +29,7 @@ class CreativeAITests(unittest.TestCase):
         second = " ".join(f"term{i}" for i in range(95))
         narration = first + " " + second
         narration = first + " " + second
+        narration = first + " " + second
         story = validate_story({
             "title": "A test story",
             "narration": narration,
@@ -94,7 +95,6 @@ class CreativeAITests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import Mock
         from creative_ai import generate_story
-        narration = " ".join(f"word{i}" for i in range(190))
         first = " ".join(f"word{i}" for i in range(95))
         second = " ".join(f"term{i}" for i in range(95))
         payload = {
