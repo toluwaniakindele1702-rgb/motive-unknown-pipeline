@@ -14,10 +14,10 @@ ALLOWED = {
     "test_creative_ai_image_generator.py", "test_quality_ai.py",
     "test_quality_ai_media.py", "test_maintenance_ai.py",
 }
-MAX_LOG_CHARS = 6000
-MAX_SOURCE_CHARS = 9000
-MAX_TOTAL_SOURCE_CHARS = 36000
-MAX_FAILURE_CONTEXT_CHARS = 4200
+MAX_LOG_CHARS = 4000
+MAX_SOURCE_CHARS = 3500
+MAX_TOTAL_SOURCE_CHARS = 12000
+MAX_FAILURE_CONTEXT_CHARS = 2500
 
 def redact(text: str) -> str:
     patterns = [
@@ -93,12 +93,31 @@ def propose_repair(failure_context: str, source_files: Mapping[str, str], client
         from groq import Groq
         client = Groq(api_key=key)
     snippets = {}
+    # Prioritize the production path and this agent's own code. Insertion-order
+    # truncation previously excluded the failing production module and tests.
+    priority = {
+        "relic_loop_video.py": 0, "maintenance_ai.py": 1,
+        "test_relic_loop_video.py": 2, "test_maintenance_ai.py": 3,
+        "quality_ai_media.py": 4, "quality_ai.py": 5,
+        "creative_ai.py": 6, "creative_ai_image_generator.py": 7,
+    }
+    ordered = sorted(source_files.items(), key=lambda item: priority.get(item[0], 99))
     remaining = MAX_TOTAL_SOURCE_CHARS
-    for name, content in source_files.items():
+    for name, content in ordered:
         if name not in ALLOWED: raise ValueError(f"Source context contains disallowed file: {name}")
         if remaining <= 0:
             break
-        excerpt = str(content)[:min(MAX_SOURCE_CHARS, remaining)]
+        excerpt_source = str(content)
+        # Include the relevant production function, not only the module header.
+        if name == "relic_loop_video.py" and len(excerpt_source) > MAX_SOURCE_CHARS:
+            anchor = excerpt_source.find("async def _synthesize_voice")
+            if anchor >= 0:
+                excerpt_source = excerpt_source[max(0, anchor - 1200):anchor + MAX_SOURCE_CHARS - 1200]
+        elif name == "maintenance_ai.py" and len(excerpt_source) > MAX_SOURCE_CHARS:
+            anchor = excerpt_source.find("def propose_repair")
+            if anchor >= 0:
+                excerpt_source = excerpt_source[max(0, anchor - 1000):anchor + MAX_SOURCE_CHARS - 1000]
+        excerpt = excerpt_source[:min(MAX_SOURCE_CHARS, remaining)]
         if excerpt:
             snippets[name] = excerpt
             remaining -= len(excerpt)
