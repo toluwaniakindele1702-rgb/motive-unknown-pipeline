@@ -31,7 +31,7 @@ class MaintenanceAITests(unittest.TestCase):
     def test_revise_patch_returns_a_valid_json_diff(self):
         from unittest.mock import patch
         from maintenance_ai import revise_patch
-        patch_text = "\\n".join([
+        patch_text = "\n".join([
             "diff --git a/maintenance_ai.py b/maintenance_ai.py",
             "--- a/maintenance_ai.py",
             "+++ b/maintenance_ai.py",
