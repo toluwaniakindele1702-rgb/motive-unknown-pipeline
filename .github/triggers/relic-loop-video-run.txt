@@ -56,3 +56,5 @@ Fixed a scene-splitting edge case that could reject valid stories with five or m
 2026-11-29 NEW PRODUCTION RUN after reliability hardening commit aa6338c25a72d731f3a3f26b7cc10c2b7099e965. Start a fresh independent full video production (not a rerun of #50). If production succeeds, public YouTube publishing is authorized.
 
 2026-12-05 NEW PRODUCTION RUN requested after the AI reliability fixes were merged into the current main baseline. Start a fresh full Relic Loop production run (not a rerun). Run the normal production validation and artifact steps; public YouTube publishing is authorized if video generation succeeds.
+
+2026-12-05 NEW PRODUCTION RUN requested after comedy-writer PR #18 passed both validation workflows and was merged. Start a fresh full Relic Loop production run from current main; public YouTube publishing is authorized if production succeeds.
