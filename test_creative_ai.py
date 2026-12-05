@@ -58,7 +58,7 @@ class CreativeAITests(unittest.TestCase):
         prompt = build_user_prompt(CreativeBrief(topic="A broken elevator"))
         self.assertIn("A broken elevator", prompt)
         self.assertIn("DIALOGUE COMEDY SKETCH", prompt)
-        self.assertIn("first spoken line must already be funny", prompt)
+        self.assertIn("Make line one a complete joke", prompt)
         self.assertIn("at least 180 words; no maximum word cap", prompt)
         self.assertIn("14–24 alternating dialogue turns", prompt)
         self.assertNotIn("indirect/reported speech", prompt)
@@ -111,7 +111,7 @@ class CreativeAITests(unittest.TestCase):
     def test_rejects_underlength_dialogue(self):
         value = dialogue_fixture()
         value["dialogue"] = value["dialogue"][:14]
-        with self.assertRaisesRegex(ValueError, "spoken words; required range"):
+        with self.assertRaisesRegex(ValueError, "spoken words; required"):
             validate_story(value)
 
     def test_json_parser(self):
