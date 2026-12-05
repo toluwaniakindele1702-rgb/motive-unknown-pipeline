@@ -47,8 +47,8 @@ class RelicLoopVideoTests(unittest.TestCase):
             _write_ffmpeg_concat_manifest(segments, manifest)
             content = manifest.read_text(encoding="utf-8")
             self.assertEqual(content.splitlines(), [f"file '{segments[0].as_posix()}'", f"file '{segments[1].as_posix()}'"])
-            self.assertTrue(content.endswith("\\n"))
-            self.assertNotIn("\\\\n", content)
+            self.assertTrue(content.endswith(chr(10)))
+            self.assertNotIn(chr(92) + "n", content)
 
 
     def test_each_dialogue_character_gets_a_distinct_voice_and_delivery(self):
