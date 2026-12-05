@@ -1,4 +1,5 @@
 import tempfile, unittest, subprocess
+from types import SimpleNamespace
 from pathlib import Path
 from maintenance_ai import redact, validate_patch_paths, validate_patch_in_sandbox, ALLOWED
 
@@ -36,7 +37,7 @@ class MaintenanceAITests(unittest.TestCase):
         fake_client = type("Client", (), {"chat": type("Chat", (), {
             "completions": type("Completions", (), {"create": lambda self, **kwargs: fake_response})()
         })()})()
-        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}), patch("groq.Groq", return_value=fake_client):
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}), patch.dict("sys.modules", {"groq": SimpleNamespace(Groq=lambda **kwargs: fake_client)}):
             revised = revise_patch("failure", {"maintenance_ai.py": "VALUE = 1"}, {"patch": "bad"}, "bad headers")
         self.assertIn("diff --git a/maintenance_ai.py", revised)
 
