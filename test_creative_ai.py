@@ -79,6 +79,44 @@ class CreativeAITests(unittest.TestCase):
     def test_json_parser(self):
         self.assertEqual(parse_json_object('prefix {"score": 7} suffix'), {"score": 7})
 
+
+    def test_json_parser_handles_markdown_and_surrounding_text(self):
+        raw = 'Story follows:\\n```json\\n{"title":"A test"}\\n```\\nDone.'
+        self.assertEqual(parse_json_object(raw), {"title": "A test"})
+
+    def test_json_parser_rejects_plain_text_with_clear_error(self):
+        with self.assertRaisesRegex(ValueError, "valid JSON object"):
+            parse_json_object("The model ignored the schema.")
+
+    def test_generate_story_retries_invalid_model_response(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from creative_ai import generate_story
+        narration = " ".join(f"word{i}" for i in range(190))
+        first = " ".join(f"word{i}" for i in range(95))
+        second = " ".join(f"term{i}" for i in range(95))
+        payload = {
+            "title": "A Queue Disaster", "narration": narration,
+            "characters": [
+                {"name": "Milo", "gender": "male", "visual_description": "red jacket"},
+                {"name": "Jade", "gender": "female", "visual_description": "blue coat"},
+            ],
+            "script": [
+                {"type": "dialogue", "speaker": "Milo", "text": first},
+                {"type": "dialogue", "speaker": "Jade", "text": second},
+            ],
+        }
+        replies = [
+            SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="plain text"))]),
+            SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))]),
+        ]
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=Mock(side_effect=replies))))
+        result = generate_story(client, "test-model", CreativeBrief())
+        self.assertEqual(result["title"], "A Queue Disaster")
+        self.assertEqual(client.chat.completions.create.call_count, 2)
+        self.assertIn("SCHEMA CORRECTION", client.chat.completions.create.call_args_list[1].kwargs["messages"][1]["content"])
+
     def test_scene_continuity_directive(self):
         directive = build_scene_continuity_directive("Milo, red scarf", "library", "book stays in left hand")
         self.assertIn("CHARACTER LOCK", directive)
