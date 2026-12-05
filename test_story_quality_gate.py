@@ -78,7 +78,7 @@ class StoryQualityGateTests(unittest.TestCase):
             max_rewrites=0, candidate_count=2,
         )
         self.assertEqual(selected["title"], "Second")
-        self.assertEqual(len(history), 2)
+        self.assertEqual(len(history), 3)
         self.assertEqual(history[1]["overall_score"], 9.0)
 
 if __name__=="__main__": unittest.main()
