@@ -81,7 +81,7 @@ class CreativeAITests(unittest.TestCase):
 
 
     def test_json_parser_handles_markdown_and_surrounding_text(self):
-        raw = 'Story follows:\\n```json\\n{"title":"A test"}\\n```\\nDone.'
+        raw = 'Story follows:\n```json\n{"title":"A test"}\n```\nDone.'
         self.assertEqual(parse_json_object(raw), {"title": "A test"})
 
     def test_json_parser_rejects_plain_text_with_clear_error(self):
