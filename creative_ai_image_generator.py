@@ -220,7 +220,7 @@ def self_test() -> None:
         important_props=("red lunchbox",),
     )
     prompt = build_image_prompt(brief)
-    assert "EXACT NARRATION MOMENT" in prompt and "ZERO TEXT" in prompt
+    assert "EXACT DIALOGUE MOMENT" in prompt and "ZERO TEXT" in prompt
     calls = []
     def fake_router(text, refs):
         calls.append(text)
