@@ -11,3 +11,5 @@ Comedy overhaul and originality protection verification: 2026-12-05
 - Dynamic animated-sitcom art direction and varied action compositions
 
 Final visual redesign and retired-premise seed included; production verification must use commit 052a80be8819b4dcd38e1daa03f2698871dc54dd or newer.
+
+YouTube OAuth preflight corrected to request only the existing youtube.upload grant (avoids invalid_scope refresh failure): 2026-12-05
