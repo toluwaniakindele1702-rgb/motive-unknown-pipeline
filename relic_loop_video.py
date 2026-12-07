@@ -46,7 +46,7 @@ def _image_has_visible_text(path: Path) -> tuple[bool, list[str]]:
         raise RuntimeError(f"OCR validation failed for {path.name}: {(result.stderr or '')[-500:]}")
     findings = []
     for row in result.stdout.splitlines()[1:]:
-        fields = row.split("\\t")
+        fields = row.split("\t")
         if len(fields) < 12:
             continue
         token = re.sub(r"[^A-Za-z0-9]", "", fields[11].strip())
