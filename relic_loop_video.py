@@ -580,6 +580,10 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
     report["stages"].append({"name": "story_quality_coaching", "status": "completed", "attempts": len(story_reviews), "advisory_only": True})
     dialogue_turns = story["dialogue"]
     beats = [turn["line"] for turn in dialogue_turns]
+    character_descriptions = {
+        str(character["name"]).lower(): str(character["visual_description"]).strip()
+        for character in story["characters"]
+    }
     character_locks = " | ".join(
         f'{character["name"]}: {character["visual_description"]}'
         for character in story["characters"]
@@ -597,19 +601,39 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         speaker = turn["speaker"]
         listener = next((character["name"] for character in story["characters"]
                          if character["name"].lower() != speaker.lower()), "")
-        focus_character = listener if turn["shot"] == "reaction_closeup" else speaker
+        # Each frame is generated around the exact speaking character's own
+        # visual description. The full cast lock remains in the continuity state,
+        # but must never be used as a generic interchangeable protagonist.
+        speaker_identity = character_descriptions.get(speaker.lower())
+        if not speaker_identity:
+            raise RuntimeError(f"No canonical visual identity found for dialogue speaker {speaker!r}")
+        focus_character = speaker
         visual_beat = (
-            f'CURRENT SPEAKER: {speaker}. LISTENER: {listener}. FOCUS CHARACTER: {focus_character}. '
+            f'CURRENT SPEAKER: {speaker} (this is the ONLY in-focus speaking character). '
+            f'LISTENER: {listener} (if visible, keep them secondary and never swap identities). '
+            f'FOCUS CHARACTER: {speaker}. EXACT SPEAKER APPEARANCE: {speaker_identity}. '
             f'SPOKEN LINE: {turn["line"]}. DELIVERY: {turn["delivery"]}. '
-            f'VISIBLE ACTION: {turn["visual_action"]}. SHOT INTENT: {turn["shot"]}.'
+            f'VISIBLE ACTION: {turn["visual_action"]}. SHOT INTENT: speaker_closeup. '
+            'Show this named speaker speaking; do not show the listener speaking.'
         )
-        shot_direction = shot_descriptions.get(turn["shot"], shot_descriptions["speaker_closeup"])
-        shot_direction += " Frame the intended speaker/listener for this exact turn. Maintain conversational eyeline and consistent screen direction."
+        shot_direction = (
+            "tight medium close-up on CURRENT SPEAKER only, face and upper torso clearly visible; "
+            "speaker fills 55-70 percent of frame; listener must be off-camera; "
+            "preserve speaker-specific face, outfit, silhouette and accessories exactly"
+        )
+        cast_state = (
+            f"CANONICAL FULL CAST LOCK: {character_locks}. "
+            f"CURRENT FRAME SPEAKER LOCK: {speaker} = {speaker_identity}. "
+            "Do not transfer any other character's face, clothing, hair, accessories or body features "
+            "to the current speaker. Keep non-speaking characters off-camera."
+        )
         brief = create_visual_brief(
-            index, visual_beat, character_locks, story["setting"],
+            index, visual_beat, cast_state, story["setting"],
             previous_scene_state=(
-                "Continue the same conversation in the same room. Preserve every named character exact appearance, wardrobe, left/right position, furniture and prop state. Camera angle may change; set and identities must not."
-                if index > 1 else "Establish the room and both characters screen positions for a continuous conversation."
+                "Continue the same conversation in the same room. Preserve the full cast identities "
+                "and wardrobe from the canonical cast lock. Do not copy the previous frame's focal "
+                "character identity onto the current speaker. Camera angle may change; identities must not."
+                if index > 1 else "Establish the room and canonical cast identities; keep the current speaker as the only visible character."
             ),
             shot_direction=f"vertical 9:16 cinematic 2D comedy coverage; {shot_direction}",
         )
