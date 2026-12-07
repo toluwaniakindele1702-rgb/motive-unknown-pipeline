@@ -720,13 +720,26 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
 
     # Quality AI always runs. Media vision is attempted when Cloudflare credentials
     # are configured; local audio diagnostics and deterministic checks remain available.
-    evidence: dict[str, Any] = {"title": story["title"], "narration": story["narration"],
-                                "duration_seconds": actual_duration, "scenes": beats}
+    evidence: dict[str, Any] = {
+        "title": story["title"], "narration": story["narration"],
+        "dialogue": dialogue_turns, "characters": story["characters"],
+        "duration_seconds": actual_duration, "scenes": beats,
+        "image_inspections": [
+            item.get("dimensions", {}) for item in report.get("image_generation", [])
+        ],
+    }
+    # The media inspector samples eight evenly spaced frames. Supply matching
+    # scene descriptions rather than the first eight dialogue turns only.
+    sampled_descriptions = [
+        beats[round(i * (len(beats) - 1) / 7)]
+        for i in range(8)
+    ] if len(beats) >= 8 else list(beats)
     try:
         account, token, vision_model = cloudflare_config()
         media = inspect_media_files(image_paths=[], audio_path=None,
                                     video_path=str(video_path), account_id=account,
-                                    api_token=token, model=vision_model, scene_descriptions=beats)
+                                    api_token=token, model=vision_model,
+                                    scene_descriptions=sampled_descriptions)
         evidence.update(media)
         report["stages"].append({"name": "quality_media_inspection", "status": "completed"})
     except Exception as exc:
