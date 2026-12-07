@@ -613,7 +613,10 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         for character in story["characters"]
     )
     images: list[Path] = []
-    previous_image: bytes | None = None
+    # Keep one accepted reference per character. Reusing the immediately
+    # previous frame would feed Mike's image into Jude's next generation (and
+    # vice versa), which encourages visual identity/wardrobe swapping.
+    character_reference_images: dict[str, bytes] = {}
     shot_descriptions = {
         "speaker_closeup": "tight close-up on the CURRENT SPEAKER face and upper body; speaker centered and identifiable; eyeline toward off-camera listener",
         "over_shoulder": "over-the-shoulder angle from listener toward CURRENT SPEAKER; clear speaker focus",
@@ -661,7 +664,11 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
             ),
             shot_direction=f"vertical 9:16 cinematic 2D comedy coverage; {shot_direction}",
         )
-        refs = [("previous_accepted_scene.png", previous_image, "image/png")] if previous_image else None
+        same_character_reference = character_reference_images.get(speaker.lower())
+        refs = (
+            [(f"{speaker.lower()}_accepted_identity.png", same_character_reference, "image/png")]
+            if same_character_reference else None
+        )
         path = image_dir / f"dialogue_turn_{index:02d}.png"
         meta = None
         blob = None
@@ -695,7 +702,7 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
             )
         if blob is None or meta is None:
             raise RuntimeError(f"Dialogue frame {index} did not produce an accepted image")
-        previous_image = blob
+        character_reference_images[speaker.lower()] = blob
         images.append(path)
         report.setdefault("image_generation", []).append({
             "scene": index, "speaker": speaker, "shot": turn["shot"],
