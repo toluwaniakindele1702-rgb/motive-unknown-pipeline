@@ -40,11 +40,11 @@ def _dialogue_fixture():
 class RelicLoopVideoTests(unittest.TestCase):
     def test_zero_text_gate_rejects_multiple_confident_ocr_tokens(self):
         tsv = (
-            "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
-            "5\\t1\\t1\\t1\\t1\\t1\\t10\\t10\\t40\\t20\\t91\\tHELLO\\n"
-            "5\\t1\\t1\\t1\\t1\\t2\\t60\\t10\\t40\\t20\\t88\\tWORLD\\n"
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            "5\t1\t1\t1\t1\t1\t10\t10\t40\t20\t91\tHELLO\n"
+            "5\t1\t1\t1\t1\t2\t60\t10\t40\t20\t88\tWORLD\n"
         )
-        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \\
+        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \
              patch("relic_loop_video.subprocess.run", return_value=SimpleNamespace(
                  returncode=0, stdout=tsv, stderr=""
              )):
@@ -54,10 +54,10 @@ class RelicLoopVideoTests(unittest.TestCase):
 
     def test_zero_text_gate_does_not_flag_single_weak_ocr_token(self):
         tsv = (
-            "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
-            "5\\t1\\t1\\t1\\t1\\t1\\t10\\t10\\t40\\t20\\t35\\tNOISE\\n"
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            "5\t1\t1\t1\t1\t1\t10\t10\t40\t20\t35\tNOISE\n"
         )
-        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \\
+        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \
              patch("relic_loop_video.subprocess.run", return_value=SimpleNamespace(
                  returncode=0, stdout=tsv, stderr=""
              )):
