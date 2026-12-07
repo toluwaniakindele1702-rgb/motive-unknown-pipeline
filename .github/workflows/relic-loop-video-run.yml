@@ -225,9 +225,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          STATE=$(gh workflow view chispa_pifia_v2.yml --repo "$GITHUB_REPOSITORY" --json state --jq '.state')
+          # gh workflow view does not expose --json state. Read the workflow
+          # state from the REST API instead, then disable only when active.
+          STATE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/chispa_pifia_v2.yml" --jq '.state')
           if [ "$STATE" = "active" ]; then
-            gh workflow disable chispa_pifia_v2.yml --repo "$GITHUB_REPOSITORY"
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/chispa_pifia_v2.yml/disable"
           else
             echo "Legacy workflow is already inactive (state: $STATE); nothing to disable."
           fi
