@@ -37,11 +37,12 @@ jobs:
           cache: pip
       - name: Install system media tools
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v tesseract >/dev/null 2>&1; then
             sudo timeout 600 apt-get update
-            sudo timeout 600 apt-get install -y ffmpeg
+            sudo timeout 600 apt-get install -y ffmpeg tesseract-ocr
           else
             ffmpeg -version | head -n 1
+            tesseract --version | head -n 1
           fi
       - name: Install independent pipeline dependencies
         env:
