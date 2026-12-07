@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 import sys
-from relic_loop_video import _synthesize_voice, _write_ffmpeg_concat_manifest, split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
+from relic_loop_video import _image_has_visible_text, _synthesize_voice, _write_ffmpeg_concat_manifest, split_story_into_scenes, _duration, _safe_moderation_retry_prompt, _generate_valid_story, _estimated_word_timings, _qwen_text_chunks, image_provider
 from creative_ai import QualityFeedback
 from relic_loop_media import write_word_level_captions, _motion_expression
 
@@ -38,6 +38,38 @@ def _dialogue_fixture():
             "dialogue": turns, "narration": " ".join(lines)}
 
 class RelicLoopVideoTests(unittest.TestCase):
+    def test_zero_text_gate_rejects_multiple_confident_ocr_tokens(self):
+        tsv = (
+            "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
+            "5\\t1\\t1\\t1\\t1\\t1\\t10\\t10\\t40\\t20\\t91\\tHELLO\\n"
+            "5\\t1\\t1\\t1\\t1\\t2\\t60\\t10\\t40\\t20\\t88\\tWORLD\\n"
+        )
+        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \\
+             patch("relic_loop_video.subprocess.run", return_value=SimpleNamespace(
+                 returncode=0, stdout=tsv, stderr=""
+             )):
+            flagged, findings = _image_has_visible_text(Path("frame.png"))
+        self.assertTrue(flagged)
+        self.assertEqual(len(findings), 2)
+
+    def test_zero_text_gate_does_not_flag_single_weak_ocr_token(self):
+        tsv = (
+            "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
+            "5\\t1\\t1\\t1\\t1\\t1\\t10\\t10\\t40\\t20\\t35\\tNOISE\\n"
+        )
+        with patch("relic_loop_video.shutil.which", return_value="/usr/bin/tesseract"), \\
+             patch("relic_loop_video.subprocess.run", return_value=SimpleNamespace(
+                 returncode=0, stdout=tsv, stderr=""
+             )):
+            flagged, findings = _image_has_visible_text(Path("frame.png"))
+        self.assertFalse(flagged)
+        self.assertEqual(findings, [])
+
+    def test_zero_text_gate_fails_closed_when_ocr_is_missing(self):
+        with patch("relic_loop_video.shutil.which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "Tesseract is required"):
+                _image_has_visible_text(Path("frame.png"))
+
     def test_ffmpeg_concat_manifest_uses_real_line_breaks(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
