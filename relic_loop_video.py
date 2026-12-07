@@ -34,6 +34,30 @@ def _run(cmd: list[str], timeout: int = 240) -> subprocess.CompletedProcess:
         raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(cmd[:5])}; {(result.stderr or '')[-1800:]}")
     return result
 
+def _image_has_visible_text(path: Path) -> tuple[bool, list[str]]:
+    """Conservative OCR gate for text/speech-bubble contamination in generated art."""
+    if not shutil.which("tesseract"):
+        raise RuntimeError("Tesseract is required for the zero-text image gate; refusing uninspected generated art")
+    result = subprocess.run(
+        ["tesseract", str(path), "stdout", "--psm", "11", "tsv"],
+        capture_output=True, text=True, timeout=35, check=False,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(f"OCR validation failed for {path.name}: {(result.stderr or '')[-500:]}")
+    findings = []
+    for row in result.stdout.splitlines()[1:]:
+        fields = row.split("\\t")
+        if len(fields) < 12:
+            continue
+        token = re.sub(r"[^A-Za-z0-9]", "", fields[11].strip())
+        try:
+            confidence = float(fields[10])
+        except (TypeError, ValueError):
+            confidence = -1
+        if token and len(token) >= 3 and confidence >= 62:
+            findings.append(f"{token}:{confidence:.0f}")
+    return len(findings) >= 2, findings[:10]
+
 def split_story_into_scenes(narration: str, count: int = 10) -> list[str]:
     """Split narration at sentence boundaries into balanced visual story beats."""
     sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", narration.strip()) if x.strip()]
@@ -639,7 +663,38 @@ def produce_video(topic: str = "", previous_feedback: dict | None = None,
         )
         refs = [("previous_accepted_scene.png", previous_image, "image/png")] if previous_image else None
         path = image_dir / f"dialogue_turn_{index:02d}.png"
-        blob, meta = generate_scene_image(brief, image_provider, references=refs, output_path=path)
+        meta = None
+        blob = None
+        text_findings = []
+        # Do not silently keep frames containing speech bubbles, pseudo-text or
+        # accidental typography. Retry with a stronger zero-text refinement; if
+        # OCR remains positive, fail this production before it can be published.
+        for text_attempt in range(1, 3):
+            path.unlink(missing_ok=True)
+            blob, meta = generate_scene_image(
+                brief, image_provider, references=refs, output_path=path
+            )
+            has_text, text_findings = _image_has_visible_text(path)
+            if not has_text:
+                break
+            print(
+                f"[ZERO TEXT] Dialogue frame {index} rejected by OCR "
+                f"(attempt {text_attempt}/2): {text_findings}"
+            )
+            brief = create_visual_brief(
+                index, visual_beat + " ABSOLUTE REQUIREMENT: blank surfaces only; "
+                "no speech bubbles, captions, signs, letters, numbers, symbols or pseudo-text.",
+                cast_state, story["setting"],
+                previous_scene_state="Same canonical cast and room. Remove every text-like visual element.",
+                shot_direction=shot_direction + "; no bubbles, signs, posters or screens",
+            )
+        else:
+            raise RuntimeError(
+                f"Dialogue frame {index} still contains likely in-image text after two "
+                f"generation attempts: {text_findings}"
+            )
+        if blob is None or meta is None:
+            raise RuntimeError(f"Dialogue frame {index} did not produce an accepted image")
         previous_image = blob
         images.append(path)
         report.setdefault("image_generation", []).append({
